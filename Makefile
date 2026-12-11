@@ -1,4 +1,4 @@
-.PHONY: init clean build check
+.PHONY: init clean build check update-claude update-codex
 
 NIX_CACHE_HOME ?= $(CURDIR)/.cache
 
@@ -18,6 +18,13 @@ clean:
 check:
 	mkdir -p "$(NIX_CACHE_HOME)/nix"
 	XDG_CACHE_HOME="$(NIX_CACHE_HOME)" nix flake check --impure
+
+# nix/<package>/sources.json を npm 配布物に合わせる（claude は stable、codex は latest）。
+update-claude:
+	./nix/claude/update.sh
+
+update-codex:
+	./nix/codex/update.sh
 
 # generated/ を Nix build の成果物で再生成する。
 build:

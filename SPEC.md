@@ -23,6 +23,8 @@
 | `generated/` | ビルド済みコマンド、補完、local root 検出用 marker |
 | `nix/dotfiles/` | `dotfiles` と `dotfiles configure` の dispatcher package |
 | `nix/dotfiles-ln/`、`nix/dotfiles-cp/` | symlink / copy 配置を行う package |
+| `nix/claude/` | 公式 npm 配布物を使う Claude Code CLI package |
+| `nix/codex/` | 公式 npm 配布物を使う Codex CLI package |
 | `default.nix` | `generated/` の構成を定義する集約層 |
 | `home.nix` | Home Manager 設定 |
 | `flake.nix` | packages / checks / devShells / apps と Home Manager の出力 |
@@ -71,9 +73,16 @@
   - 副作用のある外部環境の操作は、明示的なコマンドで実行する。
   - 外部環境の操作を Home Manager activation や build check に組み込まない。
   - Home Manager の build / switch に重いネットワーク処理を混ぜない。
+- Claude Code のパッケージ：
+  - flake の `packages.<system>.claude` と Home Manager は `nix/claude/` の同じ package を使う。
+  - Linux と macOS の x86_64 / aarch64 向けに Anthropic 公式 npm 配布のバイナリをバージョンとハッシュで固定し、本体の自動更新を無効にする。
+  - バージョンとハッシュは `nix/claude/sources.json` に置き、`nix/claude/update.sh`（`make update-claude`）が npm registry の stable の `dist.integrity` から更新する。
+  - Linux では `bubblewrap` と `socat` を実行時の PATH に含める。`make check` で実行 host 向けの `claude --version` を検証する。
 - Codex のパッケージ：
-  - `nixpkgs-master` input で Nixpkgs `master` のソースを取得し、実行 host 向けのパッケージ集合として読み込む。
-  - Home Manager は `nixpkgs-master.codex` を導入し、Codex の依存ライブラリもこのパッケージ集合を使う。両 input のリビジョンは `flake.lock` で固定する。
+  - flake の `packages.<system>.codex` と Home Manager は `nix/codex/` の同じ package を使う。
+  - OpenAI 公式 npm 配布の launcher と実行 host 向けのビルド済みバイナリを、バージョンとハッシュを固定して取得する。取得済みの配布物を `npm install --offline` で Nix store 向けに配置する。
+  - バージョンとハッシュは `nix/codex/sources.json` に置き、`nix/codex/update.sh`（`make update-codex`）が npm registry の latest の `dist.integrity` から更新する。
+  - Linux と macOS の x86_64 / aarch64 を対象とする。`make check` で実行 host 向けの package をビルドし、`codex --version` を検証する。
 
 ## dotfiles CLI
 

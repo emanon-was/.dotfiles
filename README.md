@@ -15,7 +15,8 @@
   - 通常のパッケージは、ルートの `flake.nix` に宣言した `nixos-unstable` input から導入します。`home.packages` では `with nixos-unstable;` により接頭辞を省略します。
   - Nixpkgs と Home Manager は flake input として取得し、`flake.lock` でリビジョンを固定します。
   - Home Manager は同じ Nixpkgs を共有します。
-  - Codex は、ビルド依存の修正を含む Nixpkgs `master` を `nixpkgs-master` input から読み込み、`nixpkgs-master.codex` として導入します。取得する版は同じ `flake.lock` で固定します。
+  - Claude Code は、`nix/claude/` で Anthropic 公式の npm 配布物から導入します。
+  - Codex は、このリポジトリの `nix/codex/` で定義したパッケージを導入します。OpenAI 公式の npm 配布物に含まれるビルド済みの実行ファイルを使います。
   - システムやユーザーの channel に依存しません。
 - 実行ユーザー：
   - Home Manager は実行ユーザーの `USER` と `HOME` を使います。
@@ -148,8 +149,17 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
 2. 使うフォントファイル（`.ttf` / `.otf`）を選び、右クリックから「インストール」を選びます。
 3. ターミナルのフォント設定で、インストールした Nerd Font / NF のフォントを選びます。
 
+### Claude Code
+
+- 単体で動作を確認するには、`nix run --impure .#claude -- --version` を実行します。
+- Linux では `claude` の実行時に `bubblewrap` と `socat` が利用できます。
+- 自動更新は無効です。更新時は `make update-claude` で stable に合わせて `nix/claude/sources.json` のバージョンとハッシュを更新し、`make check` で検証してから `dotfiles flake switch` で適用します。
+
 ### Codex
 
+- 単体で動作を確認するには、`nix run --impure .#codex -- --version` を実行します。
+- 更新時は `make update-codex` で latest に合わせて `nix/codex/sources.json` のバージョンとハッシュを更新します。`make check` で検証し、`dotfiles flake switch` で適用します。
+  - Linux では、配布物内の `vendor/<cpu>-unknown-linux-musl/codex-resources/voice` の配置と `manifest.json` の形式を前提に `codex-voice-host` を調整しています。上流で構成が変わるとビルド時の確認で失敗するため、その場合は `nix/codex/default.nix` の `voiceDir` と `postInstall` を合わせて直します。
 - 管理する設定：
   - グローバル指示：`static/cp/.codex/AGENTS.md` で管理します。
   - 起動時に herdr 内かを確認し、該当する Skill を読んで現在の workspace / tab / pane を確認します。
@@ -202,7 +212,7 @@ make check
 | --- | --- |
 | `static/ln/`、`static/cp/` | 手で編集する設定ファイル |
 | `generated/` | 生成済みのコマンドと補完 |
-| `nix/` | `dotfiles`、`dotfiles-ln`、`dotfiles-cp` の実装 |
+| `nix/` | `dotfiles`、`dotfiles-ln`、`dotfiles-cp`、`claude`、`codex` のパッケージ定義 |
 | `default.nix` | `generated/` の生成定義 |
 | `home.nix` | Home Manager の設定 |
 | `flake.nix` | パッケージ・開発環境・検証の入口 |

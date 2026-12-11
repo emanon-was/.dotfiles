@@ -1,4 +1,4 @@
-{ username, homeDirectory, nixos-unstable, nixpkgs-master, ... }:
+{ username, homeDirectory, nixos-unstable, claudePackage, codexPackage, ... }:
 
 {
   # この seed は最小限に保つ。package は Home Manager、file はこの repo の profile 生成で管理する。
@@ -24,13 +24,13 @@
       passage
 
       # terminal multiplexers
-      screen
       tmux
       zellij
       herdr
 
       # AI coding tools
-      nixpkgs-master.codex
+      claudePackage
+      codexPackage
 
       # editor
       neovim

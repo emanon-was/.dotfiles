@@ -2,16 +2,12 @@
   description = "Dotfiles packages and generated artifacts";
 
   inputs.nixos-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
-  inputs.nixpkgs-master = {
-    url = "github:NixOS/nixpkgs/master";
-    flake = false;
-  };
   inputs.home-manager = {
     url = "github:nix-community/home-manager";
     inputs.nixpkgs.follows = "nixos-unstable";
   };
 
-  outputs = { self, nixos-unstable, nixpkgs-master, home-manager }:
+  outputs = { self, nixos-unstable, home-manager }:
     let
       system = builtins.currentSystem;
       pkgs = import nixos-unstable {
@@ -25,6 +21,8 @@
         if value != "" then value else throw "home-manager configuration requires ${name}; run with --impure";
       username = requiredEnv "USER";
       homeDirectory = requiredEnv "HOME";
+      claudePackage = pkgs.callPackage ./nix/claude { };
+      codexPackage = pkgs.callPackage ./nix/codex { };
       dotfilesPackage = pkgs.callPackage ./nix/dotfiles { };
       dotfilesCpPackage = pkgs.callPackage ./nix/dotfiles-cp { };
       dotfilesLnPackage = pkgs.callPackage ./nix/dotfiles-ln { };
@@ -34,6 +32,8 @@
     in
     {
       packages.${system} = {
+        claude = claudePackage;
+        codex = codexPackage;
         dotfiles = dotfilesPackage;
         dotfiles-cp = dotfilesCpPackage;
         dotfiles-ln = dotfilesLnPackage;
@@ -44,9 +44,8 @@
       homeConfigurations.default = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         extraSpecialArgs = {
-          inherit username homeDirectory;
+          inherit username homeDirectory claudePackage codexPackage;
           nixos-unstable = pkgs;
-          nixpkgs-master = import nixpkgs-master { inherit system; };
         };
         modules = [
           ./home.nix
@@ -57,12 +56,14 @@
         packages = with pkgs; [
           bashInteractive
           coreutils
+          curl
           direnv
           findutils
           git
           go
           gopls
           gnumake
+          jq
           gnused
           nix
           python3
@@ -73,6 +74,8 @@
       };
 
       checks.${system} = {
+        claude = claudePackage;
+        codex = codexPackage;
         dotfiles-tests = pkgs.runCommand "dotfiles-tests"
           {
             nativeBuildInputs = with pkgs; [

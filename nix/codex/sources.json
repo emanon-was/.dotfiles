@@ -1,0 +1,22 @@
+{
+  "version": "0.177.1",
+  "launcherHash": "sha512-90tr4hE1orjRuEGOpDnnhZgKhD/pLd/bmHXo79ZCu1JwQy1P8r2iyIbC2ReOC/eHphW0s9rvMmtGSHmBCRQVYA==",
+  "platforms": {
+    "x86_64-linux": {
+      "suffix": "linux-x64",
+      "hash": "sha512-Mc+UOWLJuphmX1b19+VbfEF1nGslYIhrI5Rpn69LRFDmadZiC3GyfcV76y7VbT/7mh8/Kvkz9RRvtkceho5VGQ=="
+    },
+    "aarch64-linux": {
+      "suffix": "linux-arm64",
+      "hash": "sha512-R9GrySDMC4AgfeBUp+bMJMOfxUVwXbIQukNxUbMmnM2g5A/+PxcirrrprxXmSSeWXPWET3m4DHSddtVyJMlnyw=="
+    },
+    "x86_64-darwin": {
+      "suffix": "darwin-x64",
+      "hash": "sha512-xlseFadMM06qv7w1YBlbgQY0Db7IFs4s6Eec7YKldioj9XiIk09nyhBIHatBVtk3nYWKzaU16e/emtLwniwQlw=="
+    },
+    "aarch64-darwin": {
+      "suffix": "darwin-arm64",
+      "hash": "sha512-fkt62/+9me24/hk4qhAR/1TZa32xDOIjk9G3kG2F1ylcopsKMnvGlKELkLk3iSJL8XAkQ/M7hZYGEvQdwAbNPA=="
+    }
+  }
+}
