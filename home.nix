@@ -20,6 +20,9 @@
       # build tools
       gnumake
 
+      # password manager
+      passage
+
       # terminal multiplexers
       screen
       tmux

@@ -125,6 +125,7 @@ nix build --impure .#homeConfigurations.default.activationPackage --no-link
   - bash / zsh は Emacs キーバインドを使用します。
   - 外部エディターは `EDITOR=nvim` / `VISUAL=nvim` に設定しています。
   - `sudoedit` 用エディターは `SUDO_EDITOR=nvim` に設定しています。
+  - SSH 鍵で暗号化する age / passage の耐量子警告は `AGE_PQC_WARNINGS=SILENCE_I_KNOW_ITS_NOT_SAFE` で抑止しています。
 - direnv：
   - `use flake` / `use nix` は、読み込み前の `$SHELL` を保持します。
   - nix-direnv を使う場合は、その読み込み後にこのリポジトリの `direnvrc` を読み込んでください。

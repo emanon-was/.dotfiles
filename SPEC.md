@@ -156,6 +156,7 @@
   - session 環境変数は `.profile.d/*.sh` に置き、`.bashrc` / `.zshrc` から読み込む。
   - 共通設定の `.profile.d/env.sh` は PATH entry を重複させない。
   - `.profile.d/env.sh` は `EDITOR=nvim`、`VISUAL=nvim`、`SUDO_EDITOR=nvim` を設定し、これらを参照するツールの外部エディタを Neovim に揃える。
+  - `.profile.d/env.sh` は `AGE_PQC_WARNINGS=SILENCE_I_KNOW_ITS_NOT_SAFE` を設定し、SSH 鍵など耐量子でない recipient を使う age / passage の警告を出さない。
   - bash / zsh の共通 alias は `.config/shell/aliases.sh` に集約する。
 - bash：
   - login shell は `.bash_profile` から `.bashrc` を読み込む。
