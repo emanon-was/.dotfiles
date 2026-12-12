@@ -1,4 +1,4 @@
-{ username, homeDirectory, nixos-unstable, claudePackage, codexPackage, ... }:
+{ username, homeDirectory, nixos-unstable, claudePackage, codexPackage, dotfilesAuthPackage, ... }:
 
 {
   # この seed は最小限に保つ。package は Home Manager、file はこの repo の profile 生成で管理する。
@@ -36,6 +36,7 @@
       shfmt
       stylua
     ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+      dotfilesAuthPackage
       # clipboard providers for Neovim
       wl-clipboard
       xclip

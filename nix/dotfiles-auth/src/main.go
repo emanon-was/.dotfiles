@@ -1,0 +1,419 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"filippo.io/age"
+	"filippo.io/age/agessh"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/unix"
+	"golang.org/x/term"
+)
+
+const usage = `Usage:
+  dotfiles auth add GROUP [--github USER | --public-key FILE | --passphrase]
+  dotfiles auth unlock GROUP [--private-key FILE] [--ttl 8h] [--accept-new]
+  dotfiles auth status
+  dotfiles auth lock GROUP | --all
+
+By default, add looks for ~/.ssh/id_ed25519.pub and ~/.ssh/id_rsa.pub.
+Unlock detects the encryption method and tries the matching local key.
+--accept-new trusts unknown hosts on first use for this unlock only.
+Keys saved in ~/.ssh/known_hosts persist after lock. Changed keys are rejected.`
+
+const sshUsage = `Usage:
+  dotfiles ssh [-p PORT] [-o OPTION=VALUE] [--sudo] [GROUP@]HOST [COMMAND...]
+  dotfiles ssh -l GROUP [OPTIONS] HOST [COMMAND...]`
+
+var groupName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+var username = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@\\$-]*$`)
+
+type credential struct{ User, Password, Sudo string }
+
+func (c credential) valid() bool {
+	return username.MatchString(c.User) && c.Password != "" && !strings.ContainsAny(c.Password+c.Sudo, "\r\n\x00")
+}
+
+func save(path string, c credential, key age.Recipient) error {
+	if !c.valid() {
+		return errors.New("invalid credentials")
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".new-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	w, err := age.Encrypt(f, key)
+	if err != nil {
+		return err
+	}
+	if err = json.NewEncoder(w).Encode(c); err != nil {
+		return err
+	}
+	if err = w.Close(); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	return os.Link(f.Name(), path)
+}
+
+func load(path string, key age.Identity) (credential, error) {
+	var c credential
+	f, err := os.Open(path)
+	if err != nil {
+		return c, err
+	}
+	defer f.Close()
+	r, err := age.Decrypt(f, key)
+	if err != nil {
+		return c, err
+	}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return c, err
+	}
+	defer clear(data)
+	if json.Unmarshal(data, &c) != nil || !c.valid() {
+		return credential{}, errors.New("invalid credential file")
+	}
+	return c, nil
+}
+
+func prompt(tty *os.File, label string) (string, error) {
+	fmt.Fprint(tty, label)
+	b, err := term.ReadPassword(int(tty.Fd()))
+	fmt.Fprintln(tty)
+	defer clear(b)
+	return string(b), err
+}
+
+var defaultKeys = []string{"id_ed25519", "id_rsa"}
+
+func publicKeys(home string, args []string) ([]byte, error) {
+	switch {
+	case len(args) == 1 && args[0] == "--passphrase":
+		return nil, nil
+	case len(args) == 2 && args[0] == "--github":
+		return githubKeys(args[1])
+	case len(args) == 2 && args[0] == "--public-key":
+		return os.ReadFile(args[1])
+	case len(args) != 0:
+		return nil, errors.New(usage)
+	}
+	var keys []byte
+	for _, name := range defaultKeys {
+		data, err := os.ReadFile(filepath.Join(home, ".ssh", name+".pub"))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, data...)
+		keys = append(keys, '\n')
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("no default SSH public key found\n" + usage)
+	}
+	return keys, nil
+}
+
+func add(tty *os.File, path string, keys []byte) error {
+	var key age.Recipient
+	if keys != nil {
+		var err error
+		key, err = chooseRecipient(keys, tty, tty)
+		if err != nil {
+			return err
+		}
+	}
+	user, err := prompt(tty, "Username (hidden): ")
+	if err != nil {
+		return err
+	}
+	pw, err := prompt(tty, "SSH password: ")
+	if err != nil {
+		return err
+	}
+	sudo, err := prompt(tty, "sudo password (Enter = SSH password): ")
+	if err != nil {
+		return err
+	}
+	if sudo == "" {
+		sudo = pw
+	}
+	if key == nil {
+		pass, err := prompt(tty, "Group passphrase: ")
+		if err != nil {
+			return err
+		}
+		confirm, err := prompt(tty, "Confirm passphrase: ")
+		if err != nil {
+			return err
+		}
+		if pass != confirm || pass == "" {
+			return errors.New("empty or mismatched passphrase")
+		}
+		key, err = age.NewScryptRecipient(pass)
+		if err != nil {
+			return err
+		}
+	}
+	return save(path, credential{user, pw, sudo}, key)
+}
+
+type unlockConfig struct {
+	file      string
+	ttl       time.Duration
+	acceptNew bool
+}
+
+func unlockOptions(args []string) (unlockConfig, error) {
+	var cfg unlockConfig
+	flags := flag.NewFlagSet("unlock", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&cfg.file, "private-key", "", "private key")
+	flags.DurationVar(&cfg.ttl, "ttl", 8*time.Hour, "time to live")
+	flags.BoolVar(&cfg.acceptNew, "accept-new", false, "trust new host keys on first use")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || cfg.ttl <= 0 {
+		return unlockConfig{}, errors.New(usage)
+	}
+	return cfg, nil
+}
+
+func run(args []string) error {
+	help := len(args) == 0 || args[0] == "--help" || args[0] == "-h"
+	if filepath.Base(os.Args[0]) == "dotfiles-ssh" {
+		if help {
+			fmt.Println(sshUsage)
+			return nil
+		}
+		return clientSSH(args)
+	}
+	if help || args[0] == "help" {
+		fmt.Println(usage)
+		return nil
+	}
+	switch args[0] {
+	case "add", "unlock", "lock":
+		if len(args) == 1 || args[1] == "-h" || args[1] == "--help" {
+			fmt.Println(usage)
+			return nil
+		}
+	}
+	if args[0] == "_serve" && len(args) == 3 && groupName.MatchString(args[1]) {
+		ttl, err := time.ParseDuration(args[2])
+		if err != nil || ttl <= 0 {
+			return errors.New("invalid TTL")
+		}
+		var c session
+		if json.NewDecoder(os.Stdin).Decode(&c) != nil || !c.valid() {
+			return errors.New("invalid credentials")
+		}
+		return serve(args[1], ttl, c)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(home, ".local/share/dotfiles/auth/store")
+	if len(args) == 1 && args[0] == "status" || len(args) == 2 && args[0] == "lock" && args[1] == "--all" {
+		names, err := groups(dir, args[0] == "status")
+		if err != nil {
+			return err
+		}
+		var failures []error
+		for _, name := range names {
+			if err := control(name, args[0]); err != nil {
+				failures = append(failures, err)
+			}
+		}
+		return errors.Join(failures...)
+	}
+	if len(args) < 2 || !groupName.MatchString(args[1]) {
+		return errors.New(usage)
+	}
+	group := args[1]
+	if args[0] == "lock" && len(args) == 2 {
+		return control(group, "lock")
+	}
+	path := filepath.Join(dir, group+".age")
+	if args[0] == "add" {
+		if _, err = os.Lstat(path); err == nil {
+			return errors.New("group already exists")
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		keys, err := publicKeys(home, args[2:])
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		if err != nil {
+			return err
+		}
+		defer tty.Close()
+		return add(tty, path, keys)
+	}
+	if args[0] != "unlock" {
+		return errors.New(usage)
+	}
+	cfg, err := unlockOptions(args[2:])
+	if err != nil {
+		return err
+	}
+	id := unlockIdentity{home: home, file: cfg.file, ask: func(label string) (string, error) {
+		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		if err != nil {
+			return "", err
+		}
+		defer tty.Close()
+		return prompt(tty, label)
+	}}
+	c, err := load(path, id)
+	if err != nil {
+		return err
+	}
+	return start(group, cfg.ttl, session{credential: c, AcceptNew: cfg.acceptNew})
+}
+
+func main() {
+	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if os.Getenv("DOTFILES_ASKPASS") != "" {
+		askpass()
+		return
+	}
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+type unlockIdentity struct {
+	home, file string
+	ask        func(string) (string, error)
+}
+
+func (id unlockIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
+	if len(stanzas) == 1 && stanzas[0].Type == "scrypt" {
+		if id.file != "" {
+			return nil, errors.New("group uses a passphrase, omit --private-key")
+		}
+		pass, err := id.ask("Group passphrase: ")
+		if err != nil {
+			return nil, err
+		}
+		key, err := age.NewScryptIdentity(pass)
+		if err != nil {
+			return nil, err
+		}
+		key.SetMaxWorkFactor(19)
+		return key.Unwrap(stanzas)
+	}
+	if id.file != "" {
+		return id.tryKey(id.file, stanzas)
+	}
+	for _, name := range defaultKeys {
+		key, err := id.tryKey(filepath.Join(id.home, ".ssh", name), stanzas)
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, age.ErrIncorrectIdentity) {
+			continue
+		}
+		return key, err
+	}
+	return nil, errors.New("no matching SSH key, specify --private-key FILE")
+}
+
+func (id unlockIdentity) tryKey(path string, stanzas []*age.Stanza) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(data)
+	key, err := agessh.ParseIdentity(data)
+	var missing *ssh.PassphraseMissingError
+	if errors.As(err, &missing) {
+		if missing.PublicKey == nil {
+			return nil, errors.New("encrypted key must use OpenSSH format")
+		}
+		key, err = agessh.NewEncryptedSSHIdentity(missing.PublicKey, data, func() ([]byte, error) {
+			pass, err := id.ask("SSH key passphrase: ")
+			return []byte(pass), err
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return key.Unwrap(stanzas)
+}
+
+var githubUser = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
+
+func githubKeys(user string) ([]byte, error) {
+	if !githubUser.MatchString(user) {
+		return nil, errors.New("invalid GitHub username")
+	}
+	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get("https://github.com/" + user + ".keys")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GitHub keys: %s", resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if len(b) == 1<<20 {
+		return nil, errors.New("key list too large")
+	}
+	return b, err
+}
+
+func chooseRecipient(data []byte, display io.Writer, read io.Reader) (age.Recipient, error) {
+	var keys []age.Recipient
+	for _, line := range strings.Split(string(data), "\n") {
+		k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+		if err != nil {
+			continue
+		}
+		recipient, err := agessh.ParseRecipient(string(ssh.MarshalAuthorizedKey(k)))
+		if err != nil {
+			continue
+		}
+		keys = append(keys, recipient)
+		fmt.Fprintf(display, "%d  %s  %s\n", len(keys), k.Type(), ssh.FingerprintSHA256(k))
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("no supported Ed25519 or RSA public keys")
+	}
+	fmt.Fprint(display, "Verify the fingerprint and enter the key number: ")
+	line, err := bufio.NewReader(read).ReadString('\n')
+	if err != nil {
+		return nil, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || n < 1 || n > len(keys) {
+		return nil, errors.New("invalid key selection")
+	}
+	return keys[n-1], nil
+}
