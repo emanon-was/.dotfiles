@@ -1,5 +1,23 @@
-prefix_rule(pattern=["zellij"], decision="allow")
-prefix_rule(pattern=["herdr"], decision="allow")
-prefix_rule(pattern=["nix", "build"], decision="allow")
-prefix_rule(pattern=["nix", "flake", "check"], decision="allow")
-prefix_rule(pattern=["nix", "flake", "metadata"], decision="allow")
+# 端末マルチプレクサ：確認と workspace / tab / pane の新規作成までを許可する。
+# pane でコマンドを実行する操作は承認制にする。herdr の send-text は改行を含むとそのまま実行されるため承認制にする。
+# 作成時の --env など、allow で通るが注意が必要なオプションは AGENTS.md で縛る。
+# tmux と zellij は、prefix rule ではコマンドの連結やコマンド引数を防げないため allow を置かない。
+prefix_rule(pattern=["herdr", ["status", "--version", "--skill"]], decision="allow")
+prefix_rule(pattern=["herdr", "session", "list"], decision="allow")
+prefix_rule(pattern=["herdr", ["workspace", "tab"], ["list", "get"]], decision="allow")
+prefix_rule(pattern=["herdr", "pane", ["list", "current", "get", "layout", "process-info", "neighbor", "edges", "read", "wait-output"]], decision="allow")
+prefix_rule(pattern=["herdr", "agent", ["list", "get", "read", "wait", "explain"]], decision="allow")
+prefix_rule(pattern=["herdr", ["workspace", "tab"], "create"], decision="allow")
+prefix_rule(pattern=["herdr", "pane", "split"], decision="allow")
+prefix_rule(pattern=["herdr", "pane", ["run", "send-keys", "send-text"]], decision="prompt")
+prefix_rule(pattern=["herdr", "agent", ["send-keys", "prompt", "start", "attach"]], decision="prompt")
+
+# git：sandbox 内では .git が読み取り専用のため、ローカルの履歴操作は sandbox 外で実行する。
+# 日常の操作は allow にし、--exec、--upload-pack、--output や強制系のオプションは AGENTS.md で縛る。
+prefix_rule(pattern=["git", ["add", "commit", "mv", "rm", "branch", "switch", "stash", "merge", "rebase", "fetch", "pull"]], decision="allow")
+# git：作業内容を失うよくある形は承認制にする。
+prefix_rule(pattern=["git", "branch", ["-d", "-D", "--delete", "-f", "--force"]], decision="prompt")
+prefix_rule(pattern=["git", "stash", ["drop", "clear"]], decision="prompt")
+prefix_rule(pattern=["git", "switch", ["-f", "--force", "--discard-changes", "-C"]], decision="prompt")
+
+# nix：sandbox 内で実行できるため allow を置かない。--option で評価時の任意コマンド実行を有効にできるため、sandbox 外での自動許可は危険。

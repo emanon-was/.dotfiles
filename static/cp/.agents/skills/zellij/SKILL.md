@@ -1,21 +1,21 @@
 ---
 name: zellij
-description: "Control Zellij sessions, tabs, panes, commands, and terminal input/output. Use only when the user explicitly mentions Zellij or asks to use Zellij for these operations. Do not use merely because a task could benefit from a background terminal, delegation, or parallel work. Requires running inside Zellij."
+description: "Zellij のセッション、タブ、ペイン、コマンド、端末の入出力を操作する。ユーザーが Zellij を明示した場合、または Zellij での操作を依頼した場合にだけ使う。バックグラウンド端末、委任、並列作業が役立ちそうというだけでは使わない。Zellij 内での実行が前提。"
 ---
 
 # Zellij
 
-Before issuing control commands, verify that this agent is running inside a Zellij pane:
+操作コマンドを実行する前に、このエージェントが Zellij のペイン内で動いていることを確認する。
 
 ```sh
 test "${ZELLIJ:-}" = 0 && test -n "${ZELLIJ_SESSION_NAME:-}" && test -n "${ZELLIJ_PANE_ID:-}"
 ```
 
-If the check fails, explain that this agent is not running inside Zellij and stop terminal operations. Do not attach to, create, or control an external session as a workaround. Reading CLI help or editing configuration does not require a live session.
+確認に失敗した場合は、Zellij 内ではないことを説明して端末操作をやめる。代わりに外部のセッションへ attach したり、セッションを作成・操作したりしない。CLI のヘルプを読むことや設定の編集には、稼働中のセッションは不要。
 
-## Learn the current CLI
+## 現在の CLI を確認する
 
-Treat the installed binary as the authority for command syntax:
+コマンドの書式は、インストール済みのバイナリを正とする。
 
 ```sh
 zellij --version
@@ -24,76 +24,93 @@ zellij run --help
 zellij action --help
 ```
 
-Read the relevant action's `--help` before relying on unfamiliar options. Do not run bare `zellij` for discovery; it launches or attaches the TUI. Do not probe mutating commands by omitting arguments. If required targeting or focus-preservation options are unavailable, explain the limitation instead of silently changing the user's workspace or upgrading Zellij.
+慣れないオプションを使う前に、該当 action の `--help` を読む。調べるために引数なしの `zellij` を実行しない（TUI が起動または attach する）。変更を伴うコマンドを、引数を省いて試さない。対象の指定やフォーカス維持に必要なオプションがない場合は、黙ってユーザーのワークスペースを変えたり Zellij を更新したりせず、制約を説明する。
 
-## Use IDs and caller context
+## ID と呼び出し元の情報を使う
 
-Inspect the inherited context and live panes before modifying them:
+変更する前に、引き継いだ環境変数と稼働中のペインを確認する。
 
 ```sh
 printf '%s\n' "$ZELLIJ_SESSION_NAME" "$ZELLIJ_PANE_ID"
 zellij --session "$ZELLIJ_SESSION_NAME" action list-panes --json --command --state --tab --geometry
 ```
 
-Match the caller's pane ID to the live listing. Terminal IDs may be returned as `terminal_3`; a bare integer such as `3` also identifies that terminal. Retain the session, pane ID, and tab ID from actual responses. Do not predict IDs from names, ordering, or examples. Pane IDs are scoped to a session; re-list when a target may be stale.
+呼び出し元のペイン ID を、実際の一覧と照合する。端末の ID は `terminal_3` の形で返ることがあり、`3` のような整数だけでも同じ端末を指す。セッション、ペイン ID、タブ ID は実際の応答から取得して保持する。名前、並び順、例から ID を推測しない。ペイン ID はセッションごとに有効なので、対象が古い可能性があるときは一覧を取り直す。
 
-Use the verified session explicitly on later commands and target input/output by pane ID. Never use another client's focused pane as a substitute for the caller. If caller context cannot be resolved, stop and clarify the target. Session renaming can leave inherited `ZELLIJ_SESSION_NAME` stale; do not create a session under the old name to recover.
+以降のコマンドでは、確認したセッションを明示し、入出力の対象をペイン ID で指定する。他のクライアントがフォーカスしているペインを、呼び出し元の代わりに使わない。呼び出し元を特定できない場合は、作業を止めて対象を確認する。セッション名の変更で、引き継いだ `ZELLIJ_SESSION_NAME` が古くなることがある。復旧のために古い名前でセッションを作らない。
 
-## Run a command in another pane
+## 操作の方針
 
-Default to a sibling pane in the current tab and the caller's working directory. Create a different tab, session, or worktree, or use a different cwd only when requested by the user.
+セッション、タブ、ペインの確認、タブやペインの新規作成、改行や制御文字を含まない 1 行のテキストの貼り付けは行ってよい。ペインでのコマンド実行は行わず、ユーザーに任せる。実行してよいのは、ユーザーがそのコマンドを Zellij で実行するよう明示的に依頼した場合だけとする。
 
-Honor a requested split direction. Otherwise inspect caller geometry: split a wide pane right and a narrow or tall pane down. Avoid repeated splits that leave unusably small panes. Preserve user focus and cwd:
+次の操作はコマンドの実行にあたるため、明示的な依頼が必要。
+
+- `zellij run`、およびコマンドを指定し `--start-suspended` を付けない `action new-pane` / `action new-tab`
+- Enter などの確定キーを送る `action send-keys`、および `action write` / `action write-chars`
+- `action pipe`、プラグインを起動する action、コマンドを起動するレイアウト
+- 改行や制御文字を含むテキストの `action paste`（受け取るアプリケーションが bracketed paste に対応していないと、改行で確定される）
+
+## 別のペインにコマンドを用意する
+
+既定では、現在のタブで呼び出し元に隣接するペインを、呼び出し元の作業ディレクトリで作る。別のタブ、セッション、worktree、別の cwd は、ユーザーが求めた場合だけ使う。
+
+分割方向の指定があれば従う。なければ呼び出し元の形を確認し、横に広いペインは右に、細いまたは縦に長いペインは下に分割する。同じ方向への分割を繰り返して、使えないほど小さいペインを作らない。ユーザーのフォーカスと cwd を維持する。用意の方法は次のどちらかとする。1 つは、ユーザーがそのペインで Enter を押すまで実行されない、一時停止状態のコマンドペインを開く方法。
 
 ```sh
-zellij --session "$ZELLIJ_SESSION_NAME" run --name TASK --cwd "$PWD" --direction right --no-focus -- COMMAND ARGUMENT...
+zellij --session "$ZELLIJ_SESSION_NAME" action new-pane --name TASK --cwd "$PWD" --direction right --no-focus --start-suspended -- COMMAND ARGUMENT...
 ```
 
-Replace `right` with `down` when appropriate. `--no-focus` places the pane relative to the caller without changing client focus. Capture the returned pane ID and inspect the live listing to verify the new pane.
+もう 1 つは、シェルのペインを開き、確定せずに 1 行のコマンドラインを貼り付ける方法。複数行になるコマンドは、一時停止状態のコマンドペインを使う。
 
-Prefer argument-based execution; use a shell declared by the active environment only when shell syntax is needed. Keep the pane after command exit so its output and state remain available. Use `--close-on-exit` only when discarding them is acceptable. Avoid indefinite blocking options for work that needs progress reports.
+```sh
+zellij --session "$ZELLIJ_SESSION_NAME" action new-pane --name TASK --cwd "$PWD" --direction right --no-focus
+zellij --session "$ZELLIJ_SESSION_NAME" action paste --pane-id PANE_ID 'COMMAND ARGUMENT...'
+```
 
-## Observe progress and completion
+必要に応じて `right` を `down` に置き換える。`--no-focus` を付けると、クライアントのフォーカスを変えずに、呼び出し元を基準にペインが配置される。返されたペイン ID を控え、稼働中の一覧で新しいペインを確認する。貼り付けはシェルのプロンプトが出てから行う。コマンドを用意したペインをユーザーに伝える。
 
-Read the target pane and its state:
+コマンドは引数として渡す形を優先し、シェル構文が必要な場合だけ、有効な環境で宣言されたシェルを使う。出力と状態を残すため、コマンド終了後もペインを残す。`--close-on-exit` は、それらを捨ててよい場合だけ使う。
+
+## 進捗と完了を確認する
+
+対象ペインの内容と状態を読む。
 
 ```sh
 zellij --session "$ZELLIJ_SESSION_NAME" action dump-screen --pane-id PANE_ID
 zellij --session "$ZELLIJ_SESSION_NAME" action list-panes --json --command --state --tab
 ```
 
-Use `--full` when scrollback is needed and `--ansi` when styling is evidence. Poll at reasonable intervals, avoid waits longer than 60 seconds at a time, and report meaningful state changes.
+スクロールバックが必要なら `--full`、表示スタイルが判断材料になるなら `--ansi` を付ける。dump は標準出力から読み、指定したファイルを上書きする `--path` は使わない。適度な間隔で確認し、1 回の待機は 60 秒以内にして、意味のある状態の変化を報告する。
 
-Distinguish successful CLI delivery from completion of the command inside the pane. Verify exit status from available pane metadata; if it is not exposed, arrange an unambiguous completion marker with the command's exit code. A log substring alone is not proof of success.
+CLI で送信できたことと、ペイン内のコマンドが完了したことを区別する。終了ステータスは、ペインのメタデータから確認できればそれを使う。確認できない場合は、終了コードを含む明確な完了マーカーを用意する。ログの一部の文字列だけでは成功の証拠にならない。
 
-A timeout or CLI failure does not prove that a command or input was never delivered. Inspect the live panes and captured output before retrying. Do not blindly create another pane, restart a command, or resubmit input.
+タイムアウトや CLI の失敗は、コマンドや入力が届かなかった証拠にはならない。再試行の前に、稼働中のペインと取得した出力を確認する。むやみにペインを作り直したり、コマンドを再実行したり、入力を再送したりしない。
 
-## Send input and interact with agents
+## 入力の送信とエージェントとのやりとり
 
-Read the pane first to establish which program or prompt will receive input. Only send shell commands to a shell at its interactive prompt. Prefer a new command pane for ordinary processes.
+まずペインを読み、入力を受け取るプログラムやプロンプトを確認する。シェルのコマンドは、対話プロンプトを表示しているシェルにだけ貼り付ける。通常のプロセスには新しいペインを使う。
 
-For text intended as a paste, use bracketed paste and submit separately when the application expects Enter:
+改行や制御文字を含まない 1 行のテキストを bracketed paste で貼り付け、確定はユーザーに任せる。
 
 ```sh
 zellij --session "$ZELLIJ_SESSION_NAME" action paste --pane-id PANE_ID 'TEXT'
-zellij --session "$ZELLIJ_SESSION_NAME" action send-keys --pane-id PANE_ID Enter
 ```
 
-Use `write-chars --pane-id PANE_ID 'TEXT'` when literal terminal input is intended. For special keys, use `send-keys` with the spelling shown in its help. Dump the pane after input to confirm the effect before sending more.
+`send-keys --pane-id PANE_ID Enter` での確定や、`write-chars` / `write` による文字の直接入力は、「操作の方針」にある明示的な依頼がある場合だけ使う。入力の後はペインを dump して結果を確認してから、次の入力を送る。
 
-A terminal pane is not an agent lifecycle API. Do not assume Herdr-style `working`, `idle`, `blocked`, or `done` states exist, or infer agent completion solely from pane existence. Inspect the application's output and prompt. Starting or delegating work to another agent requires authorization from the active task; this skill alone does not grant it.
+端末のペインは、エージェントのライフサイクル API ではない。Herdr のような `working`、`idle`、`blocked`、`done` の状態があると仮定せず、ペインが存在するだけでエージェントの完了と判断しない。アプリケーションの出力とプロンプトを確認する。別のエージェントを起動したり作業を任せたりするには、現在の作業での許可が必要で、この skill だけでは許可にならない。
 
-When an approval or question UI appears, inspect it and follow the active authorization rules. Do not send Enter reflexively. If completed output cannot be recovered from the pane or scrollback, ask the agent to write it to a temporary file and read that file; use this as a fallback.
+承認や質問の UI が表示されたら、内容を確認し、有効な承認ルールに従う。反射的に Enter を送らない。完了した出力をペインやスクロールバックから取得できない場合は、取得できなかったことを報告する。
 
-## Safety and coordination
+## 安全と協調
 
-- Use `--no-focus` for background work unless the user requests a focus change. Do not switch focus merely to send input or read output.
-- Do not close tabs, panes, or sessions you did not create unless the user explicitly requests it. Preserve created panes for inspection by default; clean them up when requested or when cleanup is part of the authorized task.
-- Do not enable synchronized input unless explicitly requested.
-- Do not send secrets through pane input when a safer credential mechanism exists.
-- Do not kill the main Zellij process. Session shutdown stops its processes and requires explicit user intent. Never use all-session kill or delete commands without explicit authorization covering all sessions.
-- A missing CLI feature is not permission to stop, restart, or upgrade a session.
+- ユーザーがフォーカスの変更を求めない限り、バックグラウンドの作業には `--no-focus` を使う。入力の送信や出力の読み取りのためだけにフォーカスを切り替えない。
+- ユーザーが明示的に求めない限り、自分が作っていないタブ、ペイン、セッションを閉じない。作成したペインは確認できるよう残しておき、求められた場合か、許可された作業に後片付けが含まれる場合に片付ける。
+- 明示的に求められない限り、同期入力を有効にしない。
+- より安全な認証情報の受け渡し手段がある場合は、ペインへの入力で秘密情報を送らない。
+- Zellij のメインプロセスを kill しない。セッションの終了はそのプロセスを停止させるため、ユーザーの明確な意思が必要。全セッションを対象とする kill や delete は、全セッションを対象とした明示的な許可なしに使わない。
+- CLI に機能がないことは、セッションを停止、再起動、更新してよい理由にならない。
 
-Before reporting completion, inspect the relevant output and pane state. Report the session, pane ID, outcome, and whether work remains running.
+完了を報告する前に、関係する出力とペインの状態を確認する。セッション、ペイン ID、結果、作業がまだ動いているかどうかを報告する。
 
-Environment and targeting references: [Integration](https://zellij.dev/documentation/integration.html), [CLI recipes](https://zellij.dev/documentation/cli-recipes.html). Consult installed CLI help for supported operations.
+環境と対象指定の参考資料：[Integration](https://zellij.dev/documentation/integration.html)、[CLI recipes](https://zellij.dev/documentation/cli-recipes.html)。使える操作は、インストール済みの CLI のヘルプで確認する。

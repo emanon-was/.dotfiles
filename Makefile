@@ -1,4 +1,4 @@
-.PHONY: init clean build check update-claude update-codex
+.PHONY: init clean build check update-claude update-codex update-skills
 
 NIX_CACHE_HOME ?= $(CURDIR)/.cache
 
@@ -25,6 +25,20 @@ update-claude:
 
 update-codex:
 	./nix/codex/update.sh
+
+# flake で固定した herdr の公式 skill を static/cp へ書き出し、Claude Code 用の zellij skill を .agents の内容に揃える。
+# Codex は symlink の skill を読まないため、static/cp で通常 file として配置する。
+update-skills:
+	@set -e; \
+	mkdir -p "$(NIX_CACHE_HOME)/nix"; \
+	herdr="$$(XDG_CACHE_HOME="$(NIX_CACHE_HOME)" nix build --impure --inputs-from . nixos-unstable#herdr --no-link --print-out-paths)/bin/herdr"; \
+	for dir in static/cp/.agents/skills/herdr static/cp/.claude/skills/herdr; do \
+		mkdir -p "$$dir"; \
+		"$$herdr" --skill >"$$dir/SKILL.md.tmp"; \
+		mv "$$dir/SKILL.md.tmp" "$$dir/SKILL.md"; \
+	done; \
+	mkdir -p static/cp/.claude/skills/zellij; \
+	cp static/cp/.agents/skills/zellij/SKILL.md static/cp/.claude/skills/zellij/SKILL.md
 
 # generated/ を Nix build の成果物で再生成する。
 build:

@@ -194,20 +194,27 @@
 | --- | --- |
 | グローバル指示 | `static/cp/.codex/AGENTS.md` |
 | 共通の Nix 開発環境の雛形 | `static/cp/.codex/flake.nix` |
-| ユーザー共通の Skill | `static/cp/.agents/skills/`。通常 file として配置する |
+| ユーザー共通の Skill | Codex 用は `static/cp/.agents/skills/`、Claude Code 用は `static/cp/.claude/skills/`。Codex は symlink の Skill を読まないため、通常 file として配置する |
 | 外部ツールの実行許可 | `static/cp/.codex/rules/external-tools.rules` |
+| Claude Code のグローバル指示 | `static/cp/.claude/CLAUDE.md`。`~/.codex/AGENTS.md` を import し、Codex と同じ指示を使う |
 
 - 管理範囲：
   - 個別の Skill や許可コマンドは、各設定ファイルで管理する。
+  - 公式の Skill があるツールはそれを使う。herdr の Skill は、flake で固定した herdr の `herdr --skill` の出力を `make update-skills` で Codex 用と Claude Code 用に書き出す。
+  - 公式の Skill がない Zellij は repo の Skill を使い、Claude Code 用は `make update-skills` で `.agents` の内容に揃える。
   - Codex 用の `flake.lock`、認証情報、履歴、セッション、キャッシュは管理対象に含めない。
-- 起動時の端末環境：
-  - グローバル指示で herdr 内の実行コンテキストを確認し、該当スキルを読んで workspace / tab / pane の所属を検証する。
-  - herdr の組み込みスキルは `herdr --skill` で読み、herdr 内の判定には `HERDR_ENV=1` を使う。
-  - herdr 内、herdr 外、判定不能を区別し、結果とスキル不足を報告する。
+  - 端末ごとの承認で Codex が追記する `rules/default.rules` は管理対象に含めない。共通の許可は `external-tools.rules` に置く。
+  - Claude Code の `~/.claude/settings.json`（permissions を含む）は、hook など端末固有の内容を含むため管理対象に含めない。
+- 端末マルチプレクサを操作する場合の端末環境：
+  - グローバル指示には特定のツール名を書かず、端末マルチプレクサ一般の挙動として記載する。ツール固有の手順は各ツールの skill に任せる（herdr は組み込みの `herdr --skill`、Zellij は `static/cp/.agents/skills/zellij/`）。
+  - 操作する前に、ツールが設定する環境変数と実際の状態を照合して所属を確認し、内側、外側、判定不能を区別して報告する。
+  - 確認とワークスペース・タブ・ペインの新規作成は行ってよく、ペインでのコマンド実行はユーザーが明示的に依頼した場合だけ行う。
+- 他の AI エージェントとの連携：
+  - ユーザーが明示的に依頼した場合だけ、`codex exec` / `codex review` / `claude -p` の非対話モードで一問一答として相手を呼び出し、読み取りの作業だけを依頼する。
 - 作業環境：
   - `static/cp/.codex/flake.nix` はコピー元の雛形とし、ツールを宣言しない空の dev shell を保持する。実際のツール宣言は `$CODEX_HOME/flake.nix`（未設定なら `~/.codex/flake.nix`）に追加する。
   - 作業ツールは Codex の共通開発環境で管理する。
   - ツールの宣言先は用途で決める。プロジェクト自体のビルド、実行、テスト、整形、開発に必要なツールはプロジェクトの flake に、AI の作業用ツールは Codex 共通の flake に宣言する。両方で必要なツールは双方に宣言してよい。
   - プロジェクトの `.envrc` はプロジェクトの flake を読み込み、AI の作業用ツールのために共通 flake へ切り替えない。
-  - 作業環境自動作成ルールは、`/etc/nixos` 以下を例外とする。
+  - 作業環境の作成ルールは、`/etc/nixos` 以下を例外とする。
   - システム設定への作業用 flake・direnv 設定の追加を避ける。

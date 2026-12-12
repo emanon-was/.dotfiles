@@ -154,6 +154,7 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
 - 単体で動作を確認するには、`nix run --impure .#claude -- --version` を実行します。
 - Linux では `claude` の実行時に `bubblewrap` と `socat` が利用できます。
 - 自動更新は無効です。更新時は `make update-claude` で stable に合わせて `nix/claude/sources.json` のバージョンとハッシュを更新し、`make check` で検証してから `dotfiles flake switch` で適用します。
+- グローバル指示：`static/cp/.claude/CLAUDE.md` で管理します。Codex のグローバル指示（`~/.codex/AGENTS.md`）を読み込み、同じ指示で動きます。`CODEX_HOME` を変えている場合も `~/.codex/AGENTS.md` を読みます。
 
 ### Codex
 
@@ -162,10 +163,13 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
   - Linux では、配布物内の `vendor/<cpu>-unknown-linux-musl/codex-resources/voice` の配置と `manifest.json` の形式を前提に `codex-voice-host` を調整しています。上流で構成が変わるとビルド時の確認で失敗するため、その場合は `nix/codex/default.nix` の `voiceDir` と `postInstall` を合わせて直します。
 - 管理する設定：
   - グローバル指示：`static/cp/.codex/AGENTS.md` で管理します。
-  - 起動時に herdr 内かを確認し、該当する Skill を読んで現在の workspace / tab / pane を確認します。
+  - 端末マルチプレクサ（herdr、Zellij など）を操作する前に、その中で動いているかを確認し、ツールの Skill を読んで現在のワークスペース / タブ / ペインを確認します。ペインでのコマンド実行は、依頼したときだけ行います。
   - 共通の Nix 開発環境の雛形：`static/cp/.codex/flake.nix` は、ツールを宣言しない空の dev shell をコピー元として管理します。実際の作業ツールは `$CODEX_HOME/flake.nix`（未設定なら `~/.codex/flake.nix`）に追加します。
   - プロジェクト自体に必要なツールはプロジェクトの flake、AI の作業用ツールは Codex 共通の flake に宣言します。両方で必要なツールは双方に宣言できます。
-  - Skill：`static/cp/.agents/skills/` で管理します。
+  - Skill：Codex 用は `static/cp/.agents/skills/`、Claude Code 用は `static/cp/.claude/skills/` で管理します。Codex は symlink の Skill を読まないため、通常の file としてコピーで配置します。
+  - herdr の Skill は公式のもの（`herdr --skill`）を使います。herdr を更新したら `make update-skills` で書き出し直します。Zellij の Skill を編集したときも、`make update-skills` で Claude Code 用を揃えます。
+  - `static/cp` の file を更新しても、すでに配置済みの file は上書きされません（conflict になります）。手元の file を消してから `make init` するか、手でコピーしてください。
+  - Claude Code との相談やレビューは、依頼したときだけ `codex exec` / `codex review` / `claude -p` で一問一答として行います。
   - 外部ツールの実行許可ルール：`static/cp/.codex/rules/external-tools.rules` で管理します。
   - 実行許可ルールの変更は、Codex を再起動すると反映されます。
 - 外部エディターとの連携：

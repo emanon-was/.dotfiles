@@ -1,4 +1,4 @@
 interface:
   display_name: "Zellij"
   short_description: "Zellijのセッション、タブ、ペインを安全に操作"
-  default_prompt: "Use $zellij to run and monitor a command in a managed Zellij pane."
+  default_prompt: "$zellij を使って、新しい Zellij ペインにコマンドを用意してください。実行は自分で行います。"
