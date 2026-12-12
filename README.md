@@ -169,6 +169,7 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
   - Skill：Codex 用は `static/cp/.agents/skills/`、Claude Code 用は `static/cp/.claude/skills/` で管理します。Codex は symlink の Skill を読まないため、通常の file としてコピーで配置します。
   - herdr の Skill は公式のもの（`herdr --skill`）を使います。herdr を更新したら `make update-skills` で書き出し直します。Zellij の Skill を編集したときも、`make update-skills` で Claude Code 用を揃えます。
   - `static/cp` の file を更新しても、すでに配置済みの file は上書きされません（conflict になります）。手元の file を消してから `make init` するか、手でコピーしてください。
+  - 独立した作業は並列に進め、待ち時間を減らして作業中も別の依頼を出せるようにします。待つだけの処理はバックグラウンド実行、まとまった独立作業はサブエージェントに分け、コストの増加はおよそ 1.2 倍以内に抑えます。
   - Claude Code との相談やレビューは、依頼したときだけ `codex exec` / `codex review` / `claude -p` で一問一答として行います。
   - 外部ツールの実行許可ルール：`static/cp/.codex/rules/external-tools.rules` で管理します。
   - 実行許可ルールの変更は、Codex を再起動すると反映されます。
