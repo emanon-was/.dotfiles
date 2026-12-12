@@ -233,7 +233,7 @@ func TestSSH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"unknown", "accept-new", "changed", "publickey", "fallback", "encrypted", "sudo", "lock", "expiry", "terminal"} {
+	for _, scenario := range []string{"unknown", "accept-new", "changed", "publickey", "fallback", "missing-keys", "encrypted", "sudo", "lock", "expiry", "terminal"} {
 		t.Run(scenario, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
@@ -314,9 +314,9 @@ func TestSSH(t *testing.T) {
 					}
 					return nil, nil
 				}}
-				if loginKey != nil {
+				if loginKey != nil || scenario == "missing-keys" {
 					cfg.PublicKeyCallback = func(meta ssh.ConnMetadata, pk ssh.PublicKey) (*ssh.Permissions, error) {
-						if meta.User() != fixture.User || ssh.FingerprintSHA256(pk) != ssh.FingerprintSHA256(loginKey) {
+						if loginKey == nil || meta.User() != fixture.User || ssh.FingerprintSHA256(pk) != ssh.FingerprintSHA256(loginKey) {
 							return nil, errors.New("wrong identity")
 						}
 						select {
@@ -514,6 +514,9 @@ func TestSSH(t *testing.T) {
 			}
 			if trusted && (code != "17" || !strings.Contains(string(b), "success")) {
 				t.Fatalf("code %s: %s", code, b)
+			}
+			if strings.Contains(string(b), "no such identity:") {
+				t.Fatalf("missing identity warning: %s", b)
 			}
 			if loginKey != nil && (len(keyOffered) == 0 || (len(authenticated) == 0) != (scenario == "publickey")) {
 				t.Fatalf("key offered %d, password attempts %d", len(keyOffered), len(authenticated))

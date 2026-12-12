@@ -46,7 +46,7 @@
 - 先頭の `askpass` は管理用に予約する。同名のホストは `dotfiles ssh -- askpass` で指定する。
 - `<profile>@<host>` と `-l <profile>` を解決する。プロファイルの重複指定は拒否する。対応オプションはホストの前後に混在でき、`--` またはリモートコマンドの先頭で解析を終了する。
 - OpenSSH でホスト鍵を検証する。既定は `StrictHostKeyChecking=yes`。`askpass enable <profile> --accept-new` を指定したプロファイルが有効な間だけ初回鍵を共通の `~/.ssh/known_hosts` に自動登録し、`list` に表示する。登録済みの鍵の変更は拒否する。
-- SSH ログインは標準鍵 `id_ed25519` と `id_rsa` による公開鍵認証を優先し、次にパスワード認証を試す。保管庫の復号鍵指定はログイン鍵の選択に使わない。対応引数、sudo 代行の条件と信頼範囲は [パッケージ README](nix/dotfiles-ssh/README.md) に記載する。
+- SSH ログインは標準鍵 `id_ed25519` と `id_rsa` による公開鍵認証を優先し、次にパスワード認証を試す。存在しない鍵は指定しない。秘密鍵ファイルがなくても `SSH_AUTH_SOCK` が設定されていれば対応する `.pub` でエージェントの鍵を選択できる。候補がなければ `IdentityFile=none` で他の鍵の自動選択を防ぐ。保管庫の復号鍵指定はログイン鍵の選択に使わない。対応引数、sudo 代行の条件と信頼範囲は [パッケージ README](nix/dotfiles-ssh/README.md) に記載する。
 
 ## 設定ファイルの配置と削除
 

@@ -247,9 +247,25 @@ func execute(parent context.Context, conn *net.UnixConn, group, terminal string,
 		"-oIdentitiesOnly=yes", "-oForwardAgent=no", "-l", c.User,
 	}
 	// Login identities come from the unlock user's home, never the calling client.
+	agent := os.Getenv("SSH_AUTH_SOCK")
+	var identities []string
 	for _, name := range defaultKeys {
-		opts = append(opts, "-oIdentityFile="+home+"/.ssh/"+name)
+		path := home + "/.ssh/" + name
+		_, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) && agent != "" {
+			// A public key can select its matching private key in ssh-agent.
+			path += ".pub"
+			_, err = os.Stat(path)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			identities = append(identities, "-oIdentityFile="+path)
+		}
 	}
+	if len(identities) == 0 {
+		// Prevent OpenSSH from selecting other default identities.
+		identities = append(identities, "-oIdentityFile=none")
+	}
+	opts = append(opts, identities...)
 	opts = append(opts, r.opts...)
 	marker := "dotfiles-" + rand.Text()
 	if r.sudo {
@@ -267,7 +283,7 @@ func execute(parent context.Context, conn *net.UnixConn, group, terminal string,
 		"LC_ALL=C", "SSH_ASKPASS_REQUIRE=force", "SSH_ASKPASS=" + self,
 		"DOTFILES_ASKPASS=" + token, "TERM=" + terminal,
 	}
-	if agent := os.Getenv("SSH_AUTH_SOCK"); agent != "" {
+	if agent != "" {
 		cmd.Env = append(cmd.Env, "SSH_AUTH_SOCK="+agent)
 	}
 	cmd.Stdin = files[0]
