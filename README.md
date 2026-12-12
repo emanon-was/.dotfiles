@@ -56,9 +56,9 @@ nix build --impure .#homeConfigurations.default.activationPackage --no-link
 - 完了後はシェルやエディタを開き直してください。
 - `$HOME/.local/bin` に PATH が通っていれば、以後は `dotfiles` として実行できます。
 
-### SSH の認証グループ（Linux）
+### SSH の認証プロファイル（Linux）
 
-Home Manager で [dotfiles ssh と dotfiles ssh askpass](nix/dotfiles-ssh/README.md) を導入します。解除したグループは同じユーザーのプロセスが利用できます。使用前にリンク先の信頼範囲を確認してください。
+Home Manager で [dotfiles ssh と dotfiles ssh askpass](nix/dotfiles-ssh/README.md) を導入します。有効化したプロファイルは同じユーザーのプロセスが利用できます。使用前にリンク先の信頼範囲を確認してください。
 
 ## 設定を変更する
 

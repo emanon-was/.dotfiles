@@ -22,7 +22,7 @@
 | `static/cp/` | `$HOME` と同じ構成で置く、copy 配置用の設定 |
 | `generated/` | ビルド済みコマンド、補完、local root 検出用 marker |
 | `nix/dotfiles/` | `dotfiles` と `dotfiles configure` の dispatcher package |
-| `nix/dotfiles-ssh/` | Linux 用の認証グループ管理と SSH 実行を提供する Home Manager package |
+| `nix/dotfiles-ssh/` | Linux 用の認証プロファイル管理と SSH 実行を提供する Home Manager package |
 | `nix/dotfiles-ln/`、`nix/dotfiles-cp/` | symlink / copy 配置を行う package |
 | `nix/claude/` | 公式 npm 配布物を使う Claude Code CLI package |
 | `nix/codex/` | 公式 npm 配布物を使う Codex CLI package |
@@ -32,19 +32,20 @@
 | `Makefile` | 配置・削除・ビルド・検証の入口 |
 | `notes/` | Home Manager 管理対象外の個人メモ。`templates/` は project 用の参考ファイル |
 
-## SSH 認証グループ（Linux）
+## SSH 認証プロファイル（Linux）
 
-- `dotfiles ssh askpass`、`dotfiles ssh` と `askpass add`、`askpass auth`、`askpass remove` は引数なしでヘルプを表示する。登録は既定でローカルの標準 SSH 公開鍵を検出し、`--github`、`--public-key`、`--passphrase` で方式を指定できる。解除時の秘密鍵指定は `--private-key` とする。
-- `dotfiles ssh --skill` は単独引数の場合に認証グループ管理と接続の共通 `SKILL.md` を標準出力に書き出す。保管庫へのアクセス、デーモンの起動、SSH 接続は行わない。
+- `dotfiles ssh askpass`、`dotfiles ssh` と `askpass add`、`askpass enable`、`askpass disable` は引数なしでヘルプを表示する。登録は既定でローカルの標準 SSH 公開鍵を検出し、`--github`、`--public-key`、`--passphrase` で方式を指定できる。有効化時の秘密鍵指定は `--private-key` とする。
+- `dotfiles ssh --skill` は単独引数の場合に認証プロファイル管理と接続の共通 `SKILL.md` を標準出力に書き出す。保管庫へのアクセス、デーモンの起動、SSH 接続は行わない。
 - Home Manager で`dotfiles-ssh` を PATH に配置する。dispatcher や generated/ に組み込まない。
-- `~/.local/share/dotfiles/auth/store/<group>.age` に実ユーザー名と SSH・sudo の認証情報を age の scrypt 方式または選択した SSH 公開鍵（Ed25519・RSA）で個別に暗号化する。公開鍵は登録時に GitHub またはローカルから読み、解除時はローカルの秘密鍵を使用する。`askpass auth` でグループごとに期限付きの `askpassd` を起動する。`askpass remove` または期限切れで管理下の SSH を終了し、登録ファイルは残す。
-- 公開鍵の選択は Enter または `all` で表示された全鍵、番号またはカンマ区切りの番号で指定した鍵を宛先とする。重複・範囲外・不正な入力は拒否する。宛先のどれか1本に対応する秘密鍵で解除できる。
-- Linux の抽象 Unix ソケットで同一 UID を確認し、標準入出力と実行要求を渡す。解除中は同一 UID からの操作を許可する。
-- 解除の既定 TTL は 8 時間。`--ttl` で変更できる。期限はサスペンド時間を含む `CLOCK_BOOTTIME` で管理する。デーモンの異常終了時も管理下の SSH を終了する。対話接続では端末種別とサイズ変更を伝え、クライアントで端末設定を復元する。
-- `list` と `remove --all` は同じ UID・ネットワーク名前空間にある稼働中のグループを `/proc/net/unix` から検出する。`list` は保管先を読める場合に登録済みのグループも表示する。
+- `~/.local/share/dotfiles/auth/store/<profile>.age` に実ユーザー名と SSH・sudo の認証情報を age の scrypt 方式または選択した SSH 公開鍵（Ed25519・RSA）で個別に暗号化する。公開鍵は登録時に GitHub またはローカルから読み、有効化時はローカルの秘密鍵を使用する。`askpass enable` でプロファイルごとに期限付きの `askpassd` を起動する。`askpass disable` または期限切れで管理下の SSH を終了し、登録ファイルは残す。
+- 公開鍵の選択は Enter または `all` で表示された全鍵、番号またはカンマ区切りの番号で指定した鍵を宛先とする。重複・範囲外・不正な入力は拒否する。宛先のどれか1本に対応する秘密鍵で有効化できる。
+- Linux の抽象 Unix ソケットで同一 UID を確認し、標準入出力と実行要求を渡す。有効な間は同一 UID からの操作を許可する。
+- 有効化の既定 TTL は 8 時間。`--ttl` で変更できる。期限はサスペンド時間を含む `CLOCK_BOOTTIME` で管理する。デーモンの異常終了時も管理下の SSH を終了する。対話接続では端末種別とサイズ変更を伝え、クライアントで端末設定を復元する。
+- `list` は有効なプロファイルに `enabled`、無効なプロファイルに `disabled` を表示する。
+- `list` と `disable --all` は同じ UID・ネットワーク名前空間にある稼働中のプロファイルを `/proc/net/unix` から検出する。`list` は保管先を読める場合に登録済みのプロファイルも表示する。
 - 先頭の `askpass` は管理用に予約する。同名のホストは `dotfiles ssh -- askpass` で指定する。
-- `group@host` と `-l group` を解決する。グループの重複指定は拒否する。対応オプションはホストの前後に混在でき、`--` またはリモートコマンドの先頭で解析を終了する。
-- OpenSSH でホスト鍵を検証する。既定は `StrictHostKeyChecking=yes`。`askpass auth GROUP --accept-new` を指定したグループの解除中のみ初回鍵を共通の `~/.ssh/known_hosts` に自動登録し、`list` に表示する。登録済みの鍵の変更は拒否する。
+- `<profile>@<host>` と `-l <profile>` を解決する。プロファイルの重複指定は拒否する。対応オプションはホストの前後に混在でき、`--` またはリモートコマンドの先頭で解析を終了する。
+- OpenSSH でホスト鍵を検証する。既定は `StrictHostKeyChecking=yes`。`askpass enable <profile> --accept-new` を指定したプロファイルが有効な間だけ初回鍵を共通の `~/.ssh/known_hosts` に自動登録し、`list` に表示する。登録済みの鍵の変更は拒否する。
 - SSH ログインは標準鍵 `id_ed25519` と `id_rsa` による公開鍵認証を優先し、次にパスワード認証を試す。保管庫の復号鍵指定はログイン鍵の選択に使わない。対応引数、sudo 代行の条件と信頼範囲は [パッケージ README](nix/dotfiles-ssh/README.md) に記載する。
 
 ## 設定ファイルの配置と削除

@@ -154,7 +154,7 @@ func clientSSH(args []string) error {
 		if _, e = os.Stat(home + "/.local/share/dotfiles/auth/store/" + r.group + ".age"); errors.Is(e, os.ErrNotExist) && !r.sudo {
 			return plain(r.forward)
 		}
-		return errors.New("group is locked")
+		return errors.New("profile is disabled")
 	}
 	if err != nil {
 		return err

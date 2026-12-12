@@ -27,25 +27,27 @@ import (
 var sshSkill string
 
 const usage = `Usage:
-  dotfiles ssh askpass add GROUP [--github USER | --public-key FILE | --passphrase]
-  dotfiles ssh askpass auth GROUP [--private-key FILE] [--ttl 8h] [--accept-new]
+  dotfiles ssh askpass add <profile> [--github <github-user> | --public-key <public-key> | --passphrase]
+  dotfiles ssh askpass enable <profile> [--private-key <private-key>] [--ttl <duration>] [--accept-new]
   dotfiles ssh askpass list
-  dotfiles ssh askpass remove GROUP | --all
+  dotfiles ssh askpass disable <profile> | --all
 
+<profile> names a saved SSH username, SSH password and sudo password.
 By default, add looks for ~/.ssh/id_ed25519.pub and ~/.ssh/id_rsa.pub.
 Press Enter for all listed keys, or select by number (e.g. 1,3).
-auth starts askpassd for the group (default TTL: 8h).
-list shows session status. remove ends sessions and keeps saved credentials.
+enable starts askpassd for the profile (default TTL: 8h).
+list shows enabled or disabled. disable ends sessions and keeps saved credentials.
 --accept-new trusts unknown hosts on first use for this session only.
-Keys saved in ~/.ssh/known_hosts persist after removal. Changed keys are rejected.`
+Keys saved in ~/.ssh/known_hosts persist after disabling a profile. Changed keys are rejected.`
 
 const sshUsage = `Usage:
   dotfiles ssh --skill
-  dotfiles ssh askpass [add | auth | list | remove]
-  dotfiles ssh [-p PORT] [-o OPTION=VALUE] [--sudo] [GROUP@]HOST [COMMAND...]
-  dotfiles ssh -l GROUP [OPTIONS] HOST [COMMAND...]
-  dotfiles ssh [OPTIONS] HOST -l GROUP [OPTIONS] [COMMAND...]
+  dotfiles ssh askpass [add | enable | list | disable]
+  dotfiles ssh [-p <port>] [-o <option>=<value>] [--sudo] [<profile>@]<host> [<command>...]
+  dotfiles ssh -l <profile> [<options>] <host> [<command>...]
+  dotfiles ssh [<options>] <host> -l <profile> [<options>] [<command>...]
 
+For a registered <profile>, ssh uses the saved login name.
 Use dotfiles ssh -- askpass to connect to a host named askpass.
 Options may appear before or after the host, up to -- or the command.`
 
@@ -170,7 +172,7 @@ func add(tty *os.File, path string, keys []byte) error {
 		sudo = pw
 	}
 	if keys == nil {
-		pass, err := prompt(tty, "Group passphrase: ")
+		pass, err := prompt(tty, "Profile passphrase: ")
 		if err != nil {
 			return err
 		}
@@ -198,7 +200,7 @@ type unlockConfig struct {
 
 func unlockOptions(args []string) (unlockConfig, error) {
 	var cfg unlockConfig
-	flags := flag.NewFlagSet("auth", flag.ContinueOnError)
+	flags := flag.NewFlagSet("enable", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.file, "private-key", "", "private key")
 	flags.DurationVar(&cfg.ttl, "ttl", 8*time.Hour, "time to live")
@@ -244,7 +246,7 @@ func runAskpass(args []string) error {
 		return nil
 	}
 	switch args[0] {
-	case "add", "auth", "remove", "list":
+	case "add", "enable", "disable", "list":
 		if len(args) == 1 && args[0] != "list" || len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
 			fmt.Println(usage)
 			return nil
@@ -257,10 +259,10 @@ func runAskpass(args []string) error {
 		return err
 	}
 	dir := filepath.Join(home, ".local/share/dotfiles/auth/store")
-	if len(args) == 1 && args[0] == "list" || len(args) == 2 && args[0] == "remove" && args[1] == "--all" {
+	if len(args) == 1 && args[0] == "list" || len(args) == 2 && args[0] == "disable" && args[1] == "--all" {
 		// Keep the wire protocol compatible with running sessions.
 		action := "status"
-		if args[0] == "remove" {
+		if args[0] == "disable" {
 			action = "lock"
 		}
 		names, err := groups(dir, action == "status")
@@ -279,13 +281,13 @@ func runAskpass(args []string) error {
 		return errors.New(usage)
 	}
 	group := args[1]
-	if args[0] == "remove" && len(args) == 2 {
+	if args[0] == "disable" && len(args) == 2 {
 		return control(group, "lock")
 	}
 	path := filepath.Join(dir, group+".age")
 	if args[0] == "add" {
 		if _, err = os.Lstat(path); err == nil {
-			return errors.New("group already exists")
+			return errors.New("profile already exists")
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -303,7 +305,7 @@ func runAskpass(args []string) error {
 		defer tty.Close()
 		return add(tty, path, keys)
 	}
-	if args[0] != "auth" {
+	if args[0] != "enable" {
 		return errors.New(usage)
 	}
 	cfg, err := unlockOptions(args[2:])
@@ -348,9 +350,9 @@ type unlockIdentity struct {
 func (id unlockIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
 	if len(stanzas) == 1 && stanzas[0].Type == "scrypt" {
 		if id.file != "" {
-			return nil, errors.New("group uses a passphrase, omit --private-key")
+			return nil, errors.New("profile uses a passphrase, omit --private-key")
 		}
-		pass, err := id.ask("Group passphrase: ")
+		pass, err := id.ask("Profile passphrase: ")
 		if err != nil {
 			return nil, err
 		}
@@ -371,7 +373,7 @@ func (id unlockIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
 		}
 		return key, err
 	}
-	return nil, errors.New("no matching SSH key, specify --private-key FILE")
+	return nil, errors.New("no matching SSH key, specify --private-key <private-key>")
 }
 
 func (id unlockIdentity) tryKey(path string, stanzas []*age.Stanza) ([]byte, error) {

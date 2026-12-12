@@ -24,7 +24,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("DOTFILES_ASKPASS") != "" || os.Args[0] == "askpassd" || len(os.Args) > 1 && os.Args[1] == "--skill" {
+	if os.Getenv("DOTFILES_ASKPASS") != "" || os.Args[0] == "askpassd" || len(os.Args) > 1 && (os.Args[1] == "--skill" || os.Args[1] == "askpass") {
 		main()
 		return
 	}
@@ -716,7 +716,7 @@ func TestSkill(t *testing.T) {
 
 func TestHelp(t *testing.T) {
 	t.Setenv("HOME", "")
-	for _, args := range [][]string{nil, {"--help"}, {"askpass"}, {"askpass", "--help"}, {"askpass", "add"}, {"askpass", "auth"}, {"askpass", "remove"}, {"askpass", "list", "-h"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"askpass"}, {"askpass", "--help"}, {"askpass", "add"}, {"askpass", "enable"}, {"askpass", "disable"}, {"askpass", "list", "-h"}} {
 		if err := run(args); err != nil {
 			t.Fatal(args, err)
 		}
@@ -725,7 +725,7 @@ func TestHelp(t *testing.T) {
 
 func TestAskpass(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	for _, args := range [][]string{{"unknown"}, {"remove", "--all", "extra"}, {"list", "extra"}, {"auth", "../bad"}, {"add", "../bad"}} {
+	for _, args := range [][]string{{"unknown"}, {"auth", "old"}, {"remove", "--all"}, {"disable", "--all", "extra"}, {"list", "extra"}, {"enable", "../bad"}, {"add", "../bad"}} {
 		if runAskpass(args) == nil {
 			t.Fatal(args)
 		}
@@ -734,11 +734,59 @@ func TestAskpass(t *testing.T) {
 	if err != nil || r.host != "askpass" {
 		t.Fatal(r, err)
 	}
-	group := unlockTest(t, time.Minute)
-	if err := run([]string{"askpass", "remove", group}); err != nil {
+}
+
+func TestProfileLifecycle(t *testing.T) {
+	home := t.TempDir()
+	store := filepath.Join(home, ".local/share/dotfiles/auth/store")
+	if err := os.MkdirAll(store, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := request(group, []string{"status"}); err == nil {
-		t.Fatal("session still active")
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKey(key, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(home, "test-key")
+	if err := os.WriteFile(file, pem.EncodeToMemory(block), 0600); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipients, err := chooseRecipients(ssh.MarshalAuthorizedKey(signer.PublicKey()), io.Discard, strings.NewReader("1\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := rand.Text()
+	path := filepath.Join(store, profile+".age")
+	if err := save(path, fixture, recipients...); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { request(profile, []string{"lock"}) })
+	askpass := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], append([]string{"askpass"}, args...)...)
+		cmd.Env = []string{"HOME=" + home}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return string(out)
+	}
+	askpass("enable", profile, "--private-key", file, "--ttl", "1m")
+	if !strings.Contains(askpass("list"), profile+" enabled alice until ") {
+		t.Fatal("missing enabled profile")
+	}
+	askpass("disable", profile)
+	if !strings.Contains(askpass("list"), profile+" disabled\n") {
+		t.Fatal("missing disabled profile")
+	}
+	if got, err := load(path, unlockIdentity{file: file}); err != nil || got != fixture {
+		t.Fatal("disable changed saved credentials", err)
 	}
 }

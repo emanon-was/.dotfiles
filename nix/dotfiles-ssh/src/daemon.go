@@ -119,7 +119,7 @@ func start(group string, ttl time.Duration, c session) error {
 	if _, readErr := io.ReadFull(out, ready[:]); err != nil || readErr != nil || ready[0] != 1 {
 		cmd.Process.Kill()
 		cmd.Wait()
-		return errors.New("unable to unlock group (already unlocked?)")
+		return errors.New("unable to enable profile (already enabled?)")
 	}
 	return cmd.Process.Release()
 }
@@ -178,6 +178,12 @@ func control(group, op string) error {
 	}
 	if err != nil {
 		return err
+	}
+	// Translate the original daemon responses, including those from older sessions.
+	if details, ok := strings.CutPrefix(msg, "unlocked "); ok {
+		msg = "enabled " + details
+	} else if msg == "locked" {
+		msg = "disabled"
 	}
 	fmt.Println(group, msg)
 	return nil
