@@ -37,6 +37,7 @@
 - `dotfiles auth`、`dotfiles ssh` と `auth add`、`auth unlock`、`auth lock` は引数なしでヘルプを表示する。登録は既定でローカルの標準 SSH 公開鍵を検出し、`--github`、`--public-key`、`--passphrase` で方式を指定できる。解除時の秘密鍵指定は `--private-key` とする。
 - Home Manager で同一パッケージの `dotfiles-auth` と `dotfiles-ssh` を PATH に配置する。dispatcher や generated/ に組み込まない。
 - `~/.local/share/dotfiles/auth/store/<group>.age` に実ユーザー名と SSH・sudo の認証情報を age の scrypt 方式または選択した SSH 公開鍵（Ed25519・RSA）で個別に暗号化する。公開鍵は登録時に GitHub またはローカルから読み、解除時はローカルの秘密鍵を使用する。グループごとに解除時から期限付きのプロセスを起動し、ロック・期限切れ時に管理下の SSH を終了する。
+- 公開鍵の選択は Enter または `all` で表示された全鍵、番号またはカンマ区切りの番号で指定した鍵を宛先とする。重複・範囲外・不正な入力は拒否する。宛先のどれか1本に対応する秘密鍵で解除できる。
 - Linux の抽象 Unix ソケットで同一 UID を確認し、標準入出力と実行要求を渡す。解除中は同一 UID からの操作を許可する。
 - 解除の既定 TTL は 8 時間。`--ttl` で変更できる。期限はサスペンド時間を含む `CLOCK_BOOTTIME` で管理する。デーモンの異常終了時も管理下の SSH を終了する。対話接続では端末種別とサイズ変更を伝え、クライアントで端末設定を復元する。
 - `status` と `lock --all` は同じ UID・ネットワーク名前空間にある稼働中のグループを `/proc/net/unix` から検出する。`status` は保管先を読める場合に登録済みのグループも表示する。

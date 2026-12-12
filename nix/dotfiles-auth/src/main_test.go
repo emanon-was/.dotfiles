@@ -483,6 +483,68 @@ func TestSSH(t *testing.T) {
 	}
 }
 
+func TestRecipientSelection(t *testing.T) {
+	var list []byte
+	var identities []unlockIdentity
+	dir := t.TempDir()
+	for i := 1; i <= 3; i++ {
+		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signer, err := ssh.NewSignerFromKey(priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list = append(list, ssh.MarshalAuthorizedKey(signer.PublicKey())...)
+		block, err := ssh.MarshalPrivateKey(priv, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, fmt.Sprintf("key%d", i))
+		if err := os.WriteFile(path, pem.EncodeToMemory(block), 0600); err != nil {
+			t.Fatal(err)
+		}
+		identities = append(identities, unlockIdentity{file: path})
+	}
+	for _, tc := range []struct {
+		input string
+		want  []int
+	}{
+		{"", []int{1, 2, 3}},
+		{"all", []int{1, 2, 3}},
+		{"1", []int{1}},
+		{"1,3", []int{1, 3}},
+		{"3, 2", []int{2, 3}},
+	} {
+		t.Run("selection="+tc.input, func(t *testing.T) {
+			keys, err := chooseRecipients(list, io.Discard, strings.NewReader(tc.input+"\n"))
+			if err != nil || len(keys) != len(tc.want) {
+				t.Fatal("selection", err)
+			}
+			path := filepath.Join(t.TempDir(), "ad.age")
+			if err := save(path, fixture, keys...); err != nil {
+				t.Fatal(err)
+			}
+			for i, id := range identities {
+				got, err := load(path, id)
+				if slices.Contains(tc.want, i+1) {
+					if err != nil || got != fixture {
+						t.Fatalf("key %d could not decrypt: %v", i+1, err)
+					}
+				} else if err == nil {
+					t.Fatalf("unselected key %d decrypted", i+1)
+				}
+			}
+		})
+	}
+	for _, input := range []string{"", "0\n", "4\n", "1,4\n", "1,,2\n", "1,\n", "1,1\n", "all,2\n", "bad\n"} {
+		if _, err := chooseRecipients(list, io.Discard, strings.NewReader(input)); err == nil {
+			t.Fatalf("accepted %q", input)
+		}
+	}
+}
+
 func TestSSHKeyVault(t *testing.T) {
 	_, ed, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -500,11 +562,6 @@ func TestSSHKeyVault(t *testing.T) {
 		}
 		list = append(list, ssh.MarshalAuthorizedKey(signer.PublicKey())...)
 	}
-	for _, selection := range []string{"0\n", "3\n", "\n"} {
-		if _, err := chooseRecipient(list, io.Discard, strings.NewReader(selection)); err == nil {
-			t.Fatal("invalid choice accepted")
-		}
-	}
 	if _, err := githubKeys("../user"); err == nil {
 		t.Fatal("invalid username accepted")
 	}
@@ -516,11 +573,11 @@ func TestSSHKeyVault(t *testing.T) {
 		name := []string{"id_ed25519", "id_rsa"}[i]
 		file := filepath.Join(home, ".ssh", name)
 		path := filepath.Join(home, name+".age")
-		recipient, err := chooseRecipient(list, io.Discard, strings.NewReader(fmt.Sprintln(i+1)))
+		recipients, err := chooseRecipients(list, io.Discard, strings.NewReader(fmt.Sprintln(i+1)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = save(path, fixture, recipient); err != nil {
+		if err = save(path, fixture, recipients...); err != nil {
 			t.Fatal(err)
 		}
 		calls := 0

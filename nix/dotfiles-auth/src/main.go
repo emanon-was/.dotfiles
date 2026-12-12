@@ -29,6 +29,7 @@ const usage = `Usage:
   dotfiles auth lock GROUP | --all
 
 By default, add looks for ~/.ssh/id_ed25519.pub and ~/.ssh/id_rsa.pub.
+Press Enter for all listed keys, or select by number (e.g. 1,3).
 Unlock detects the encryption method and tries the matching local key.
 --accept-new trusts unknown hosts on first use for this unlock only.
 Keys saved in ~/.ssh/known_hosts persist after lock. Changed keys are rejected.`
@@ -46,7 +47,7 @@ func (c credential) valid() bool {
 	return username.MatchString(c.User) && c.Password != "" && !strings.ContainsAny(c.Password+c.Sudo, "\r\n\x00")
 }
 
-func save(path string, c credential, key age.Recipient) error {
+func save(path string, c credential, recipients ...age.Recipient) error {
 	if !c.valid() {
 		return errors.New("invalid credentials")
 	}
@@ -56,7 +57,7 @@ func save(path string, c credential, key age.Recipient) error {
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	w, err := age.Encrypt(f, key)
+	w, err := age.Encrypt(f, recipients...)
 	if err != nil {
 		return err
 	}
@@ -134,10 +135,10 @@ func publicKeys(home string, args []string) ([]byte, error) {
 }
 
 func add(tty *os.File, path string, keys []byte) error {
-	var key age.Recipient
+	var recipients []age.Recipient
 	if keys != nil {
 		var err error
-		key, err = chooseRecipient(keys, tty, tty)
+		recipients, err = chooseRecipients(keys, tty, tty)
 		if err != nil {
 			return err
 		}
@@ -157,7 +158,7 @@ func add(tty *os.File, path string, keys []byte) error {
 	if sudo == "" {
 		sudo = pw
 	}
-	if key == nil {
+	if keys == nil {
 		pass, err := prompt(tty, "Group passphrase: ")
 		if err != nil {
 			return err
@@ -169,12 +170,13 @@ func add(tty *os.File, path string, keys []byte) error {
 		if pass != confirm || pass == "" {
 			return errors.New("empty or mismatched passphrase")
 		}
-		key, err = age.NewScryptRecipient(pass)
+		key, err := age.NewScryptRecipient(pass)
 		if err != nil {
 			return err
 		}
+		recipients = []age.Recipient{key}
 	}
-	return save(path, credential{user, pw, sudo}, key)
+	return save(path, credential{user, pw, sudo}, recipients...)
 }
 
 type unlockConfig struct {
@@ -389,7 +391,7 @@ func githubKeys(user string) ([]byte, error) {
 	return b, err
 }
 
-func chooseRecipient(data []byte, display io.Writer, read io.Reader) (age.Recipient, error) {
+func chooseRecipients(data []byte, display io.Writer, read io.Reader) ([]age.Recipient, error) {
 	var keys []age.Recipient
 	for _, line := range strings.Split(string(data), "\n") {
 		k, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
@@ -406,14 +408,25 @@ func chooseRecipient(data []byte, display io.Writer, read io.Reader) (age.Recipi
 	if len(keys) == 0 {
 		return nil, errors.New("no supported Ed25519 or RSA public keys")
 	}
-	fmt.Fprint(display, "Verify the fingerprint and enter the key number: ")
+	fmt.Fprintln(display, "Verify the fingerprints. Each selected key can decrypt independently.")
+	fmt.Fprint(display, "Select keys (e.g. 1,3) [all]: ")
 	line, err := bufio.NewReader(read).ReadString('\n')
 	if err != nil {
 		return nil, err
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(line))
-	if err != nil || n < 1 || n > len(keys) {
-		return nil, errors.New("invalid key selection")
+	line = strings.TrimSpace(line)
+	if line == "" || line == "all" {
+		return keys, nil
 	}
-	return keys[n-1], nil
+	var selected []age.Recipient
+	seen := make(map[int]bool)
+	for _, part := range strings.Split(line, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || n < 1 || n > len(keys) || seen[n] {
+			return nil, errors.New("invalid or repeated key number")
+		}
+		seen[n] = true
+		selected = append(selected, keys[n-1])
+	}
+	return selected, nil
 }
