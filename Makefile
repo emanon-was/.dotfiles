@@ -1,4 +1,4 @@
-.PHONY: init clean build check update-claude update-codex update-skills
+.PHONY: init clean build check update-agent update-claude update-codex update-skills
 
 NIX_CACHE_HOME ?= $(CURDIR)/.cache
 
@@ -20,6 +20,8 @@ check:
 	XDG_CACHE_HOME="$(NIX_CACHE_HOME)" nix flake check --impure
 
 # nix/<package>/sources.json を npm 配布物に合わせる（claude は stable、codex は latest）。
+update-agent: update-claude update-codex
+
 update-claude:
 	./nix/claude/update.sh
 

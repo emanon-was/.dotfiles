@@ -86,6 +86,7 @@
   - 外部環境の操作を Home Manager activation や build check に組み込まない。
   - Home Manager の build / switch に重いネットワーク処理を混ぜない。
 - direnv と GNU Screen を利用する場合は、環境の PATH にあるコマンドを使う。
+- `make update-agent` は `update-claude` と `update-codex` を実行して両方の `sources.json` を更新する。
 - Claude Code のパッケージ：
   - flake の `packages.<system>.claude` と Home Manager は `nix/claude/` の同じ package を使う。
   - Linux と macOS の x86_64 / aarch64 向けに Anthropic 公式 npm 配布のバイナリをバージョンとハッシュで固定し、本体の自動更新を無効にする。

@@ -155,6 +155,10 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
 2. 使うフォントファイル（`.ttf` / `.otf`）を選び、右クリックから「インストール」を選びます。
 3. ターミナルのフォント設定で、インストールした Nerd Font / NF のフォントを選びます。
 
+### Claude Code と Codex の一括更新
+
+`make update-agent` で Claude Code（stable）と Codex（latest）のバージョンとハッシュをまとめて更新します。`make check` で検証してから `dotfiles flake switch` で適用します。
+
 ### Claude Code
 
 - 単体で動作を確認するには、`nix run --impure .#claude -- --version` を実行します。
