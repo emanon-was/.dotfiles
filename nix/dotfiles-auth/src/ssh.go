@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -28,22 +29,44 @@ var sudoCommand = regexp.MustCompile(`^[a-zA-Z0-9_./][a-zA-Z0-9_./,:@%+= -]*$`)
 type invocation struct {
 	group, host   string
 	opts, command []string
+	forward       []string
 	sudo          bool
 }
 
 func parse(args []string) (invocation, error) {
-	var r invocation
+	r := invocation{forward: args}
+	hostIndex := -1
+	terminated := false
 	invalid := errors.New("unsupported or invalid SSH argument")
 	for len(args) > 0 {
 		a := args[0]
+		if !terminated && a == "--" {
+			if hostIndex >= 0 {
+				break
+			}
+			terminated = true
+			args = args[1:]
+			continue
+		}
+		if terminated || !strings.HasPrefix(a, "-") {
+			if hostIndex >= 0 {
+				break
+			}
+			hostIndex = len(r.forward) - len(args)
+			r.host = a
+			args = args[1:]
+			if g, h, ok := strings.Cut(r.host, "@"); ok {
+				if r.group != "" || !groupName.MatchString(g) {
+					return r, invalid
+				}
+				r.group, r.host = g, h
+			}
+			if !hostName.MatchString(r.host) {
+				return r, invalid
+			}
+			continue
+		}
 		args = args[1:]
-		if a == "--" {
-			break
-		}
-		if !strings.HasPrefix(a, "-") {
-			args = append([]string{a}, args...)
-			break
-		}
 		if a == "--sudo" {
 			r.sudo = true
 			continue
@@ -81,24 +104,19 @@ func parse(args []string) (invocation, error) {
 		}
 		r.opts = append(r.opts, a[:2], value)
 	}
-	if len(args) == 0 {
+	if hostIndex < 0 {
 		return r, invalid
 	}
-	r.host = args[0]
-	if g, h, ok := strings.Cut(r.host, "@"); ok {
-		if r.group != "" || !groupName.MatchString(g) {
-			return r, invalid
-		}
-		r.group = g
-		r.host = h
+	// Keep options before the host for already running daemons and plain ssh.
+	end := len(r.forward) - len(args)
+	if !terminated && len(args) > 0 && args[0] == "--" {
+		args = args[1:]
 	}
-	if !hostName.MatchString(r.host) {
-		return r, invalid
+	if end > hostIndex+1 {
+		raw := r.forward
+		r.forward = slices.Concat(raw[:hostIndex], raw[hostIndex+1:end], raw[hostIndex:hostIndex+1], raw[end:])
 	}
-	r.command = args[1:]
-	if len(r.command) > 0 && r.command[0] == "--" {
-		r.command = r.command[1:]
-	}
+	r.command = args
 	if len(r.command) > 0 {
 		cmd := strings.TrimSpace(strings.Join(r.command, " "))
 		if cmd == "sudo" || strings.HasPrefix(cmd, "sudo ") {
@@ -125,16 +143,16 @@ func clientSSH(args []string) error {
 		return err
 	}
 	if r.group == "" {
-		return plain(args)
+		return plain(r.forward)
 	}
-	msg, err := request(r.group, append([]string{"ssh"}, args...), 0, 1, 2)
+	msg, err := request(r.group, append([]string{"ssh"}, r.forward...), 0, 1, 2)
 	if errors.Is(err, unix.ECONNREFUSED) {
 		home, e := os.UserHomeDir()
 		if e != nil {
 			return e
 		}
 		if _, e = os.Stat(home + "/.local/share/dotfiles/auth/store/" + r.group + ".age"); errors.Is(e, os.ErrNotExist) && !r.sudo {
-			return plain(args)
+			return plain(r.forward)
 		}
 		return errors.New("group is locked")
 	}

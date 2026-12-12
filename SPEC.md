@@ -41,7 +41,8 @@
 - Linux の抽象 Unix ソケットで同一 UID を確認し、標準入出力と実行要求を渡す。解除中は同一 UID からの操作を許可する。
 - 解除の既定 TTL は 8 時間。`--ttl` で変更できる。期限はサスペンド時間を含む `CLOCK_BOOTTIME` で管理する。デーモンの異常終了時も管理下の SSH を終了する。対話接続では端末種別とサイズ変更を伝え、クライアントで端末設定を復元する。
 - `status` と `lock --all` は同じ UID・ネットワーク名前空間にある稼働中のグループを `/proc/net/unix` から検出する。`status` は保管先を読める場合に登録済みのグループも表示する。
-- `group@host` と `-l group` を解決し、OpenSSH でホスト鍵を検証する。既定は `StrictHostKeyChecking=yes`。`auth unlock GROUP --accept-new` を指定したグループの解除中のみ初回鍵を共通の `~/.ssh/known_hosts` に自動登録し、`status` に表示する。登録済みの鍵の変更は拒否する。
+- `group@host` と `-l group` を解決する。グループの重複指定は拒否する。対応オプションはホストの前後に混在でき、`--` またはリモートコマンドの先頭で解析を終了する。
+- OpenSSH でホスト鍵を検証する。既定は `StrictHostKeyChecking=yes`。`auth unlock GROUP --accept-new` を指定したグループの解除中のみ初回鍵を共通の `~/.ssh/known_hosts` に自動登録し、`status` に表示する。登録済みの鍵の変更は拒否する。
 - SSH ログインは標準鍵 `id_ed25519` と `id_rsa` による公開鍵認証を優先し、次にパスワード認証を試す。保管庫の復号鍵指定はログイン鍵の選択に使わない。対応引数、sudo 代行の条件と信頼範囲は [パッケージ README](nix/dotfiles-auth/README.md) に記載する。
 
 ## 設定ファイルの配置と削除

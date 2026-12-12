@@ -36,7 +36,10 @@ Keys saved in ~/.ssh/known_hosts persist after lock. Changed keys are rejected.`
 
 const sshUsage = `Usage:
   dotfiles ssh [-p PORT] [-o OPTION=VALUE] [--sudo] [GROUP@]HOST [COMMAND...]
-  dotfiles ssh -l GROUP [OPTIONS] HOST [COMMAND...]`
+  dotfiles ssh -l GROUP [OPTIONS] HOST [COMMAND...]
+  dotfiles ssh [OPTIONS] HOST -l GROUP [OPTIONS] [COMMAND...]
+
+Options may appear before or after the host, up to -- or the command.`
 
 var groupName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
 var username = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@\\$-]*$`)

@@ -79,6 +79,54 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestLoginAfterHost(t *testing.T) {
+	for _, flag := range [][]string{{"-l", "ad"}, {"-lad"}} {
+		args := slices.Concat([]string{"-p2222", "server"}, flag, []string{"ls", "-l"})
+		r, err := parse(args)
+		if err != nil || r.group != "ad" || r.host != "server" || !slices.Equal(r.command, []string{"ls", "-l"}) {
+			t.Fatal(args, r, err)
+		}
+	}
+	for _, args := range [][]string{{"server", "ls", "-l"}, {"server", "--", "-l", "ad"}} {
+		r, err := parse(args)
+		if err != nil || r.group != "" || !slices.Equal(r.command, args[len(args)-2:]) {
+			t.Fatal(args, r, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"server", "-l"}, {"server", "-l", "../ad"}, {"ad@server", "-l", "other"},
+		{"-l", "ad", "server", "-lother"}, {"server", "-lad", "-l", "other"},
+	} {
+		if _, err := parse(args); err == nil {
+			t.Fatal(args)
+		}
+	}
+}
+
+func TestSSHOptionOrder(t *testing.T) {
+	want := []string{"-t", "-o", "ConnectTimeout=5", "-p2222", "-l", "ad", "server", "--", "ls", "-l"}
+	for _, args := range [][]string{
+		want,
+		{"server", "-t", "-o", "ConnectTimeout=5", "-p2222", "-l", "ad", "--", "ls", "-l"},
+		{"-t", "-o", "ConnectTimeout=5", "server", "-p2222", "-l", "ad", "--", "ls", "-l"},
+	} {
+		r, err := parse(args)
+		if err != nil || !slices.Equal(r.forward, want) || !slices.Equal(r.command, []string{"ls", "-l"}) ||
+			!slices.Equal(r.opts, []string{"-t", "-o", "ConnectTimeout=5", "-p", "2222"}) {
+			t.Fatal(args, r, err)
+		}
+	}
+	r, err := parse([]string{"--", "server", "-l", "ad"})
+	if err != nil || r.group != "" || !slices.Equal(r.command, []string{"-l", "ad"}) {
+		t.Fatal(r, err)
+	}
+	for _, args := range [][]string{{"server", "-p0"}, {"server", "-oProxyCommand=sh"}, {"ad@server", "-v", "sudo id"}} {
+		if _, err := parse(args); err == nil {
+			t.Fatal(args)
+		}
+	}
+}
+
 func unlockTest(t *testing.T, ttl time.Duration) string {
 	t.Helper()
 	return startTestSession(t, ttl, false)

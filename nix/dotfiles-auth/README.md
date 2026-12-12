@@ -68,6 +68,7 @@ dotfiles ssh ad@server01
 ```sh
 dotfiles ssh ad@server01
 dotfiles ssh -l ad -p 2222 server02 uptime
+dotfiles ssh -p 2222 server02 -l ad ls -l
 dotfiles ssh -o HostKeyAlgorithms=+ssh-rsa ad@legacy uptime
 dotfiles ssh ad@server01 'sudo systemctl status nginx'
 dotfiles ssh --sudo ad@server01 journalctl -u nginx -n 100
@@ -79,7 +80,8 @@ dotfiles auth lock --all
 - ロック・期限切れ時は対象グループのローカル SSH に終了を要求し、1 秒後も残っていれば強制終了する。デーモンが異常終了した場合も SSH は終了する。リモートに残るジョブの停止は保証しない。
 - 対話接続時は接続元の `TERM` と端末サイズの変更を SSH に伝える。クライアントは終了時に接続前の端末設定を復元する。
 - ユーザー指定がない場合や未登録のユーザーは通常の ssh に渡す。登録済みでロック中なら失敗する。sudo の代行には解除済みグループが必要。
-- 接続先より前に `-l`、`-p`、`-4`、`-6`、`-T`、`-t`、`-v`、`-q` と複数の `-o 名前=値` を指定できる。対応する名前は HostKeyAlgorithms、PubkeyAcceptedAlgorithms、KexAlgorithms、Ciphers、MACs、ConnectTimeout、ServerAliveInterval、ServerAliveCountMax。古い署名方式の追加は必要な接続に限定する。
+- 接続先の前後に `-l`、`-p`、`-4`、`-6`、`-T`、`-t`、`-v`、`-q` と複数の `-o 名前=値` を混在させて指定できる。オプションの解析は `--` またはリモートコマンドの先頭で終了する。上の例では `-l ad` が認証グループを指定し、最後の `-l` は `ls` に渡る。`グループ@ホスト` と `-l` の併用や `-l` の重複はエラーになる。
+- `-o` に対応する名前は HostKeyAlgorithms、PubkeyAcceptedAlgorithms、KexAlgorithms、Ciphers、MACs、ConnectTimeout、ServerAliveInterval、ServerAliveCountMax。古い署名方式の追加は必要な接続に限定する。
 - グループ接続では OpenSSH が解除したユーザーの `~/.ssh/id_ed25519` と `~/.ssh/id_rsa` で公開鍵認証を優先する。ログインが完了しなければ、サーバーが許可する場合に登録済みの SSH パスワードを試す。公開鍵だけでログインできても sudo の認証は別に行う。
 - パスフレーズ付きのログイン鍵は解除前に ssh-agent に読み込んでおく。解除時の `SSH_AUTH_SOCK` を使い、対象の標準鍵だけを許可する。接続先への agent 転送は無効。ログイン鍵のパスフレーズは自動入力しない。ssh_config、踏み台、接続共有には対応しない。
 - sudo は行頭の `sudo ` または `--sudo` で指定する単一の非対話コマンド用。パイプ、リダイレクト、引用符を含む複雑なシェル式、標準入力を必要とする処理、詳細ログと併用できない。TTY は無効。sudo が指定プロンプトを標準エラーに出した場合だけ 60 秒以内に一度応答する。対話シェルで後から入力した sudo は対象外。
