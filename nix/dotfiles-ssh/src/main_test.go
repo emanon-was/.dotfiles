@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,7 +24,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("DOTFILES_ASKPASS") != "" || len(os.Args) > 1 && os.Args[1] == "_serve" {
+	if os.Getenv("DOTFILES_ASKPASS") != "" || os.Args[0] == "askpassd" || len(os.Args) > 1 && os.Args[1] == "--skill" {
 		main()
 		return
 	}
@@ -87,7 +88,7 @@ func TestLoginAfterHost(t *testing.T) {
 			t.Fatal(args, r, err)
 		}
 	}
-	for _, args := range [][]string{{"server", "ls", "-l"}, {"server", "--", "-l", "ad"}} {
+	for _, args := range [][]string{{"server", "ls", "-l"}, {"server", "--", "-l", "ad"}, {"server", "herdr", "--skill"}} {
 		r, err := parse(args)
 		if err != nil || r.group != "" || !slices.Equal(r.command, args[len(args)-2:]) {
 			t.Fatal(args, r, err)
@@ -700,10 +701,44 @@ func TestAuthOptions(t *testing.T) {
 	}
 }
 
+func TestSkill(t *testing.T) {
+	want, err := os.ReadFile("skills/dotfiles-ssh/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "--skill")
+	cmd.Env = []string{"HOME="}
+	got, err := cmd.Output()
+	if err != nil || len(got) == 0 || string(got) != string(want) {
+		t.Fatalf("dotfiles ssh --skill: %v, got %q", err, got)
+	}
+}
+
 func TestHelp(t *testing.T) {
-	for _, args := range [][]string{nil, {"add"}, {"unlock"}, {"lock"}, {"add", "--help"}, {"unlock", "-h"}} {
+	t.Setenv("HOME", "")
+	for _, args := range [][]string{nil, {"--help"}, {"askpass"}, {"askpass", "--help"}, {"askpass", "add"}, {"askpass", "auth"}, {"askpass", "remove"}, {"askpass", "list", "-h"}} {
 		if err := run(args); err != nil {
 			t.Fatal(args, err)
 		}
+	}
+}
+
+func TestAskpass(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, args := range [][]string{{"unknown"}, {"remove", "--all", "extra"}, {"list", "extra"}, {"auth", "../bad"}, {"add", "../bad"}} {
+		if runAskpass(args) == nil {
+			t.Fatal(args)
+		}
+	}
+	r, err := parse([]string{"--", "askpass"})
+	if err != nil || r.host != "askpass" {
+		t.Fatal(r, err)
+	}
+	group := unlockTest(t, time.Minute)
+	if err := run([]string{"askpass", "remove", group}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := request(group, []string{"status"}); err == nil {
+		t.Fatal("session still active")
 	}
 }

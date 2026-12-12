@@ -97,7 +97,8 @@ func start(group string, ttl time.Duration, c session) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(self, "_serve", group, ttl.String())
+	cmd := exec.Command(self, group, ttl.String())
+	cmd.Args[0] = "askpassd"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Dir = "/"
 	in, err := cmd.StdinPipe()

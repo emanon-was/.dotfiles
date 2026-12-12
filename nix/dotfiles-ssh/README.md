@@ -1,16 +1,22 @@
-# dotfiles auth と dotfiles ssh
+# dotfiles ssh
 
-Linux 用の認証グループを管理する。Home Manager で同じパッケージから両コマンドを導入する。
+Linux 用の認証グループを管理する。Home Manager でdotfiles-ssh パッケージを導入する。
 passage や age CLI は不要。
 
 ## 使い方
 
-本人の端末で登録と解除を行う。グループ名は接続先に送られない。`dotfiles auth` と `dotfiles ssh` は引数なしでヘルプを表示する。`auth add`、`auth unlock`、`auth lock` もグループ名やオプションなしで使い方を確認できる。
+従来の `dotfiles auth` は `dotfiles ssh askpass` に移行した。`add` は同名、`unlock` は `auth`、`status` は `list`、`lock` は `remove` に変わった。再登録は不要。
+
+`auth` はグループごとに内部デーモン `askpassd` を起動する。`remove` はセッションを終了し、暗号化した登録ファイルは残す。`askpass` というホストには `dotfiles ssh -- askpass` で接続する。
+
+AI エージェント向けの手順は `dotfiles ssh --skill` で認証グループ管理、接続、sudo をまとめて Markdown として表示できる。表示には登録や解除は不要。
+
+本人の端末で登録と解除を行う。グループ名は接続先に送られない。`dotfiles ssh askpass` と `dotfiles ssh` は引数なしでヘルプを表示する。`askpass add`、`askpass auth`、`askpass remove` もグループ名やオプションなしで使い方を確認できる。
 
 ```sh
-dotfiles auth add ad
-dotfiles auth unlock ad
-dotfiles auth status
+dotfiles ssh askpass add ad
+dotfiles ssh askpass auth ad
+dotfiles ssh askpass list
 ```
 
 上の例では `~/.ssh/id_ed25519.pub` と `~/.ssh/id_rsa.pub` を探す。鍵が見つからない場合は登録せず、指定方法を表示する。
@@ -20,11 +26,11 @@ dotfiles auth status
 ### 暗号化方式を指定する場合
 
 ```sh
-dotfiles auth add ad --github GITHUB_USER
+dotfiles ssh askpass add ad --github GITHUB_USER
 # またはローカルの公開鍵を選ぶ
-dotfiles auth add ad --public-key ~/.ssh/id_ed25519.pub
+dotfiles ssh askpass add ad --public-key ~/.ssh/id_ed25519.pub
 # グループ専用のパスフレーズを使う
-dotfiles auth add ad --passphrase
+dotfiles ssh askpass add ad --passphrase
 ```
 
 GitHub から取得するのは登録時の公開鍵一覧のみ。`--passphrase` では登録時にパスフレーズを2回入力する。従来のパスフレーズ形式も解除時に自動判別する。
@@ -40,9 +46,9 @@ GitHub から取得するのは登録時の公開鍵一覧のみ。`--passphrase
 **選択した鍵のうち、どれか1本に対応する秘密鍵だけで解除できる。** 全選択する前に、すべての鍵を信頼できることを確認する。既存グループの宛先は自動では変わらない。
 
 ```sh
-dotfiles auth unlock ad --ttl 8h
+dotfiles ssh askpass auth ad --ttl 8h
 # 標準以外の鍵を使う場合
-dotfiles auth unlock ad --private-key ~/.ssh/work_key --ttl 8h
+dotfiles ssh askpass auth ad --private-key ~/.ssh/work_key --ttl 8h
 ```
 
 解除はオフラインで行い、既定で `~/.ssh/id_ed25519`、`~/.ssh/id_rsa` の順に試す。対応する OpenSSH 秘密鍵が暗号化されている場合だけ端末でパスフレーズを求める。復号に使った秘密鍵やパスフレーズはデーモンに渡さない。`--private-key` は保管庫の復号専用。
@@ -56,12 +62,12 @@ dotfiles auth unlock ad --private-key ~/.ssh/work_key --ttl 8h
 初回接続時のホスト鍵を自動登録するには、本人の端末で解除時に `--accept-new` を指定する。
 
 ```sh
-dotfiles auth unlock ad --accept-new
-dotfiles auth status
+dotfiles ssh askpass auth ad --accept-new
+dotfiles ssh askpass list
 dotfiles ssh ad@server01
 ```
 
-この解除中は `status` に `(accept-new)` が表示される。`dotfiles ssh` 側から設定を変更することはできない。ロックまたは期限切れで自動登録の許可は終了する。登録した鍵は共通の `~/.ssh/known_hosts` に残り、他グループや通常の SSH でも使われる。どちらのモードも登録済みの鍵が変わった場合は拒否する。
+この解除中は `list` に `(accept-new)` が表示される。`dotfiles ssh` 側から設定を変更することはできない。ロックまたは期限切れで自動登録の許可は終了する。登録した鍵は共通の `~/.ssh/known_hosts` に残り、他グループや通常の SSH でも使われる。どちらのモードも登録済みの鍵が変わった場合は拒否する。
 
 **初回接続では相手の正当性を確認できない。** 解除中に別のプロセスが未登録の接続先を指定した場合も自動登録され、認証情報が相手に渡り得る。接続先を信頼できる環境でのみ有効にする。
 
@@ -72,11 +78,11 @@ dotfiles ssh -p 2222 server02 -l ad ls -l
 dotfiles ssh -o HostKeyAlgorithms=+ssh-rsa ad@legacy uptime
 dotfiles ssh ad@server01 'sudo systemctl status nginx'
 dotfiles ssh --sudo ad@server01 journalctl -u nginx -n 100
-dotfiles auth lock ad
-dotfiles auth lock --all
+dotfiles ssh askpass remove ad
+dotfiles ssh askpass remove --all
 ```
 
-- TTL は既定で 8h。`dotfiles auth unlock ad --ttl 12h` のように変更できる。Linux のサスペンド時間も含む。スリープ中に期限を迎えた場合は復帰時に失効する。
+- TTL は既定で 8h。`dotfiles ssh askpass auth ad --ttl 12h` のように変更できる。Linux のサスペンド時間も含む。スリープ中に期限を迎えた場合は復帰時に失効する。
 - ロック・期限切れ時は対象グループのローカル SSH に終了を要求し、1 秒後も残っていれば強制終了する。デーモンが異常終了した場合も SSH は終了する。リモートに残るジョブの停止は保証しない。
 - 対話接続時は接続元の `TERM` と端末サイズの変更を SSH に伝える。クライアントは終了時に接続前の端末設定を復元する。
 - ユーザー指定がない場合や未登録のユーザーは通常の ssh に渡す。登録済みでロック中なら失敗する。sudo の代行には解除済みグループが必要。
@@ -90,7 +96,7 @@ dotfiles auth lock --all
 
 エージェントの設定は各端末で既存設定にマージする。Codex は権限プロファイルの filesystem で `~/.ssh` と `~/.local/share/dotfiles/auth` の絶対パスを deny にする。Claude Code は両ディレクトリの `permissions.deny` の Read ルールと `sandbox.filesystem.denyRead` を設定し、sandbox を有効にする。sandbox 外での実行はこの制限の対象外になり得る。
 
-`status` と `lock --all` は `/proc/net/unix` から同じ UID・ネットワーク名前空間のデーモンを探す。保管先が読めなくても、暗号化ファイルを移動しても、稼働中のグループは対象になる。`status` は保管先が読めるときにロック中のグループも表示する。別のネットワーク名前空間のデーモンには届かないため、一括ロックは解除した環境で実行する。
+`list` と `remove --all` は `/proc/net/unix` から同じ UID・ネットワーク名前空間のデーモンを探す。保管先が読めなくても、暗号化ファイルを移動しても、稼働中のグループは対象になる。`list` は保管先が読めるときにロック中のグループも表示する。別のネットワーク名前空間のデーモンには届かないため、一括ロックは解除した環境で実行する。
 
 デーモンの実行自体が一時停止している間は、ロックや期限切れの処理も進まない。デーモンにシグナルを送れるプロセスとの隔離は別途必要になる。
 

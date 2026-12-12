@@ -24,7 +24,7 @@
       claudePackage = pkgs.callPackage ./nix/claude { };
       codexPackage = pkgs.callPackage ./nix/codex { };
       dotfilesPackage = pkgs.callPackage ./nix/dotfiles { };
-      dotfilesAuthPackage = pkgs.callPackage ./nix/dotfiles-auth { };
+      dotfilesSSHPackage = pkgs.callPackage ./nix/dotfiles-ssh { };
       dotfilesCpPackage = pkgs.callPackage ./nix/dotfiles-cp { };
       dotfilesLnPackage = pkgs.callPackage ./nix/dotfiles-ln { };
       dotfilesGenerated = pkgs.callPackage ./default.nix {
@@ -36,8 +36,7 @@
         claude = claudePackage;
         codex = codexPackage;
         dotfiles = dotfilesPackage;
-        dotfiles-auth = dotfilesAuthPackage;
-        dotfiles-ssh = dotfilesAuthPackage;
+        dotfiles-ssh = dotfilesSSHPackage;
         dotfiles-cp = dotfilesCpPackage;
         dotfiles-ln = dotfilesLnPackage;
         dotfiles-generated = dotfilesGenerated;
@@ -47,7 +46,7 @@
       homeConfigurations.default = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
         extraSpecialArgs = {
-          inherit username homeDirectory claudePackage codexPackage dotfilesAuthPackage;
+          inherit username homeDirectory claudePackage codexPackage dotfilesSSHPackage;
           nixos-unstable = pkgs;
         };
         modules = [
@@ -77,7 +76,7 @@
       };
 
       checks.${system} = {
-        dotfiles-auth = dotfilesAuthPackage;
+        dotfiles-ssh = dotfilesSSHPackage;
         claude = claudePackage;
         codex = codexPackage;
         dotfiles-tests = pkgs.runCommand "dotfiles-tests"

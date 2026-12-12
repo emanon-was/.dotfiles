@@ -58,7 +58,7 @@ nix build --impure .#homeConfigurations.default.activationPackage --no-link
 
 ### SSH の認証グループ（Linux）
 
-Home Manager で [dotfiles auth と dotfiles ssh](nix/dotfiles-auth/README.md) を導入します。解除したグループは同じユーザーのプロセスが利用できます。使用前にリンク先の信頼範囲を確認してください。
+Home Manager で [dotfiles ssh と dotfiles ssh askpass](nix/dotfiles-ssh/README.md) を導入します。解除したグループは同じユーザーのプロセスが利用できます。使用前にリンク先の信頼範囲を確認してください。
 
 ## 設定を変更する
 

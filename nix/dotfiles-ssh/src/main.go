@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -22,23 +23,30 @@ import (
 	"golang.org/x/term"
 )
 
+//go:embed skills/dotfiles-ssh/SKILL.md
+var sshSkill string
+
 const usage = `Usage:
-  dotfiles auth add GROUP [--github USER | --public-key FILE | --passphrase]
-  dotfiles auth unlock GROUP [--private-key FILE] [--ttl 8h] [--accept-new]
-  dotfiles auth status
-  dotfiles auth lock GROUP | --all
+  dotfiles ssh askpass add GROUP [--github USER | --public-key FILE | --passphrase]
+  dotfiles ssh askpass auth GROUP [--private-key FILE] [--ttl 8h] [--accept-new]
+  dotfiles ssh askpass list
+  dotfiles ssh askpass remove GROUP | --all
 
 By default, add looks for ~/.ssh/id_ed25519.pub and ~/.ssh/id_rsa.pub.
 Press Enter for all listed keys, or select by number (e.g. 1,3).
-Unlock detects the encryption method and tries the matching local key.
---accept-new trusts unknown hosts on first use for this unlock only.
-Keys saved in ~/.ssh/known_hosts persist after lock. Changed keys are rejected.`
+auth starts askpassd for the group (default TTL: 8h).
+list shows session status. remove ends sessions and keeps saved credentials.
+--accept-new trusts unknown hosts on first use for this session only.
+Keys saved in ~/.ssh/known_hosts persist after removal. Changed keys are rejected.`
 
 const sshUsage = `Usage:
+  dotfiles ssh --skill
+  dotfiles ssh askpass [add | auth | list | remove]
   dotfiles ssh [-p PORT] [-o OPTION=VALUE] [--sudo] [GROUP@]HOST [COMMAND...]
   dotfiles ssh -l GROUP [OPTIONS] HOST [COMMAND...]
   dotfiles ssh [OPTIONS] HOST -l GROUP [OPTIONS] [COMMAND...]
 
+Use dotfiles ssh -- askpass to connect to a host named askpass.
 Options may appear before or after the host, up to -- or the command.`
 
 var groupName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
@@ -190,7 +198,7 @@ type unlockConfig struct {
 
 func unlockOptions(args []string) (unlockConfig, error) {
 	var cfg unlockConfig
-	flags := flag.NewFlagSet("unlock", flag.ContinueOnError)
+	flags := flag.NewFlagSet("auth", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&cfg.file, "private-key", "", "private key")
 	flags.DurationVar(&cfg.ttl, "ttl", 8*time.Hour, "time to live")
@@ -202,27 +210,11 @@ func unlockOptions(args []string) (unlockConfig, error) {
 }
 
 func run(args []string) error {
-	help := len(args) == 0 || args[0] == "--help" || args[0] == "-h"
-	if filepath.Base(os.Args[0]) == "dotfiles-ssh" {
-		if help {
-			fmt.Println(sshUsage)
-			return nil
+	if os.Args[0] == "askpassd" {
+		if len(args) != 2 || !groupName.MatchString(args[0]) {
+			return errors.New("invalid askpassd arguments")
 		}
-		return clientSSH(args)
-	}
-	if help || args[0] == "help" {
-		fmt.Println(usage)
-		return nil
-	}
-	switch args[0] {
-	case "add", "unlock", "lock":
-		if len(args) == 1 || args[1] == "-h" || args[1] == "--help" {
-			fmt.Println(usage)
-			return nil
-		}
-	}
-	if args[0] == "_serve" && len(args) == 3 && groupName.MatchString(args[1]) {
-		ttl, err := time.ParseDuration(args[2])
+		ttl, err := time.ParseDuration(args[1])
 		if err != nil || ttl <= 0 {
 			return errors.New("invalid TTL")
 		}
@@ -230,21 +222,54 @@ func run(args []string) error {
 		if json.NewDecoder(os.Stdin).Decode(&c) != nil || !c.valid() {
 			return errors.New("invalid credentials")
 		}
-		return serve(args[1], ttl, c)
+		return serve(args[0], ttl, c)
+	}
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		fmt.Println(sshUsage)
+		return nil
+	}
+	if len(args) == 1 && args[0] == "--skill" {
+		_, err := fmt.Print(sshSkill)
+		return err
+	}
+	if args[0] == "askpass" {
+		return runAskpass(args[1:])
+	}
+	return clientSSH(args)
+}
+
+func runAskpass(args []string) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		fmt.Println(usage)
+		return nil
+	}
+	switch args[0] {
+	case "add", "auth", "remove", "list":
+		if len(args) == 1 && args[0] != "list" || len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
+			fmt.Println(usage)
+			return nil
+		}
+	default:
+		return errors.New(usage)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(home, ".local/share/dotfiles/auth/store")
-	if len(args) == 1 && args[0] == "status" || len(args) == 2 && args[0] == "lock" && args[1] == "--all" {
-		names, err := groups(dir, args[0] == "status")
+	if len(args) == 1 && args[0] == "list" || len(args) == 2 && args[0] == "remove" && args[1] == "--all" {
+		// Keep the wire protocol compatible with running sessions.
+		action := "status"
+		if args[0] == "remove" {
+			action = "lock"
+		}
+		names, err := groups(dir, action == "status")
 		if err != nil {
 			return err
 		}
 		var failures []error
 		for _, name := range names {
-			if err := control(name, args[0]); err != nil {
+			if err := control(name, action); err != nil {
 				failures = append(failures, err)
 			}
 		}
@@ -254,7 +279,7 @@ func run(args []string) error {
 		return errors.New(usage)
 	}
 	group := args[1]
-	if args[0] == "lock" && len(args) == 2 {
+	if args[0] == "remove" && len(args) == 2 {
 		return control(group, "lock")
 	}
 	path := filepath.Join(dir, group+".age")
@@ -278,7 +303,7 @@ func run(args []string) error {
 		defer tty.Close()
 		return add(tty, path, keys)
 	}
-	if args[0] != "unlock" {
+	if args[0] != "auth" {
 		return errors.New(usage)
 	}
 	cfg, err := unlockOptions(args[2:])

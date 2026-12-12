@@ -1,4 +1,4 @@
-module dotfiles-auth
+module dotfiles-ssh
 
 go 1.26.0
 

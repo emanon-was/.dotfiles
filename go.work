@@ -1,7 +1,7 @@
 go 1.26.0
 
 use (
-	./nix/dotfiles-auth/src
+	./nix/dotfiles-ssh/src
 	./nix/dotfiles-cp/src
 	./nix/dotfiles-ln/src
 	./nix/dotfiles/src
