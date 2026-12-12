@@ -20,4 +20,5 @@ prefix_rule(pattern=["git", "branch", ["-d", "-D", "--delete", "-f", "--force"]]
 prefix_rule(pattern=["git", "stash", ["drop", "clear"]], decision="prompt")
 prefix_rule(pattern=["git", "switch", ["-f", "--force", "--discard-changes", "-C"]], decision="prompt")
 
-# nix：sandbox 内で実行できるため allow を置かない。--option で評価時の任意コマンド実行を有効にできるため、sandbox 外での自動許可は危険。
+# nix：sandbox 内では Nix daemon に接続できないため、共通 flake のリンク更新などは sandbox 外で都度承認して実行する。
+# --option で評価時の任意コマンド実行を有効にできるため、allow による自動許可は置かない。

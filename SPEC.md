@@ -73,6 +73,7 @@
   - 副作用のある外部環境の操作は、明示的なコマンドで実行する。
   - 外部環境の操作を Home Manager activation や build check に組み込まない。
   - Home Manager の build / switch に重いネットワーク処理を混ぜない。
+- direnv と GNU Screen を利用する場合は、環境の PATH にあるコマンドを使う。
 - Claude Code のパッケージ：
   - flake の `packages.<system>.claude` と Home Manager は `nix/claude/` の同じ package を使う。
   - Linux と macOS の x86_64 / aarch64 向けに Anthropic 公式 npm 配布のバイナリをバージョンとハッシュで固定し、本体の自動更新を無効にする。
@@ -83,6 +84,7 @@
   - OpenAI 公式 npm 配布の launcher と実行 host 向けのビルド済みバイナリを、バージョンとハッシュを固定して取得する。取得済みの配布物を `npm install --offline` で Nix store 向けに配置する。
   - バージョンとハッシュは `nix/codex/sources.json` に置き、`nix/codex/update.sh`（`make update-codex`）が npm registry の latest の `dist.integrity` から更新する。
   - Linux と macOS の x86_64 / aarch64 を対象とする。`make check` で実行 host 向けの package をビルドし、`codex --version` を検証する。
+  - Linux では Home Manager が `bubblewrap` も導入し、Codex がサンドボックスで使う `bwrap` をユーザーの PATH に追加する。
 
 ## dotfiles CLI
 
@@ -146,7 +148,7 @@
 ### Neovim と LazyVim
 
 - 導入するパッケージ：
-  - Neovim と LazyVim の実行に使う `neovim`、`tree-sitter`、`gcc`、`curl`、`fzf`、`lazygit`、`shfmt`、`stylua` は Home Manager で導入する。
+  - Neovim と LazyVim の実行に使う `neovim`、`git`、`curl`、`tree-sitter`、`gcc`、`ripgrep`、`fd`、`fzf`、`lazygit`、`shfmt`、`stylua` は Home Manager で導入する。
   - Linux ではクリップボード連携用の `wl-clipboard` と `xclip` も Home Manager で導入する。
 - 設定とプラグイン：
   - Neovim と LazyVim の設定は `.config/nvim/`（repository root からは `static/ln/.config/nvim/`）に置く。
@@ -193,10 +195,10 @@
 | 対象 | 生成元・管理範囲 |
 | --- | --- |
 | グローバル指示 | `static/cp/.codex/AGENTS.md` |
-| 共通の Nix 開発環境の雛形 | `static/cp/.codex/flake.nix` |
+| 共通の Nix 開発環境の雛形 | Codex 用は `static/cp/.codex/env/flake.nix`、Claude Code 用は `static/cp/.claude/env/flake.nix` |
 | ユーザー共通の Skill | Codex 用は `static/cp/.agents/skills/`、Claude Code 用は `static/cp/.claude/skills/`。Codex は symlink の Skill を読まないため、通常 file として配置する |
 | 外部ツールの実行許可 | `static/cp/.codex/rules/external-tools.rules` |
-| Claude Code のグローバル指示 | `static/cp/.claude/CLAUDE.md`。`~/.codex/AGENTS.md` を import し、Codex と同じ指示を使う |
+| Claude Code のグローバル指示 | `static/cp/.claude/CLAUDE.md`。`~/.codex/AGENTS.md` を import して Codex と同じ指示を使い、Claude Code 固有の指示（共通 flake、`CLAUDE.md` の作成）だけを追記する |
 
 - 管理範囲：
   - 個別の Skill や許可コマンドは、各設定ファイルで管理する。
@@ -205,17 +207,24 @@
   - Codex 用の `flake.lock`、認証情報、履歴、セッション、キャッシュは管理対象に含めない。
   - 端末ごとの承認で Codex が追記する `rules/default.rules` は管理対象に含めない。共通の許可は `external-tools.rules` に置く。
   - Claude Code の `~/.claude/settings.json`（permissions を含む）は、hook など端末固有の内容を含むため管理対象に含めない。
+- 変更作業と言語：
+  - 作業用のスクリプトは bash と Python 3 を基本とし、Node.js などはプロジェクトの言語である場合、その言語でしか実現できない場合、ユーザーが指定した場合に使う。
+  - 回答は日本語で行う。承認が必要な変更は、適用と反映確認のコマンド全文と影響を示して 1 回の承認で行い、対話式エディタを前提とするコマンドは使わない。
 - 端末マルチプレクサを操作する場合の端末環境：
   - グローバル指示には特定のツール名を書かず、端末マルチプレクサ一般の挙動として記載する。ツール固有の手順は各ツールの skill に任せる（herdr は組み込みの `herdr --skill`、Zellij は `static/cp/.agents/skills/zellij/`）。
   - 操作する前に、ツールが設定する環境変数と実際の状態を照合して所属を確認し、内側、外側、判定不能を区別して報告する。
   - 確認とワークスペース・タブ・ペインの新規作成は行ってよく、ペインでのコマンド実行はユーザーが明示的に依頼した場合だけ行う。
+  - パスワードなどの入力は新しいタブまたはペインでユーザーに直接入力してもらい、作業用に開いたものは用が済んだら閉じる。
 - サブエージェントと並列作業：
   - 待ち時間の短縮を優先し、独立した作業は並列に進める。委任によるコストの増加は作業全体でおよそ 1.2 倍以内に抑え、待つだけの処理はバックグラウンド実行、まとまった独立作業はサブエージェントに分ける。
   - Codex は指示ファイルに委任の指示がある場合に自発的にサブエージェントを使うため、許可ではなく方針として記載する。
+  - 新しく起動するサブエージェントへの依頼には共通の前置きを付け、再委任と端末マルチプレクサの操作をさせない。
 - Codex と Claude Code の相互連携：
   - ユーザーが明示的に依頼した場合だけ、`codex exec` / `codex review` / `claude -p` の非対話モードで一問一答として相手を呼び出し、読み取りの作業だけを依頼する。
 - 作業環境：
-  - `static/cp/.codex/flake.nix` はコピー元の雛形とし、ツールを宣言しない空の dev shell を保持する。実際のツール宣言は `$CODEX_HOME/flake.nix`（未設定なら `~/.codex/flake.nix`）に追加する。
+  - `static/cp/.codex/env/flake.nix` はコピー元の雛形とする。実際のツール宣言は `$CODEX_HOME/env/flake.nix`（未設定なら `~/.codex/env/flake.nix`）に追加する。認証情報などが Nix ストアへコピーされないよう、`$CODEX_HOME` 直下には flake を置かない。
+  - 雛形はツールを宣言しない空の `packages.default` と `devShells.default` を保持する。`codex` alias は `packages.default` を `${XDG_STATE_HOME:-$HOME/.local/state}/codex-env` へ `nix build -o` し、そのリンクの `bin` を PATH に追加して `codex --no-daemon` を起動する。sandbox 内では Nix daemon に接続できないため、リンクの更新は sandbox 外で行う。
+  - `static/cp/.claude/env/flake.nix` はコピー元の雛形とし、ツールを宣言しない空の `packages.default` と `devShells.default` を保持する。実際のツール宣言は `~/.claude/env/flake.nix` に追加する。`claude` alias は `packages.default` を `${XDG_STATE_HOME:-$HOME/.local/state}/claude-env` へ `nix build -o` し、そのリンクの `bin` を PATH に追加して起動する。リンクの向き先を更新すれば、起動中のセッションでも追加したツールを使える。
   - 作業ツールは Codex の共通開発環境で管理する。
   - ツールの宣言先は用途で決める。プロジェクト自体のビルド、実行、テスト、整形、開発に必要なツールはプロジェクトの flake に、AI の作業用ツールは Codex 共通の flake に宣言する。両方で必要なツールは双方に宣言してよい。
   - プロジェクトの `.envrc` はプロジェクトの flake を読み込み、AI の作業用ツールのために共通 flake へ切り替えない。

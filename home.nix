@@ -7,16 +7,6 @@
     stateVersion = "26.05";
 
     packages = with nixos-unstable; [
-      # shell integration
-      direnv
-
-      # version control
-      git
-
-      # search and file inspection
-      ripgrep # grep
-      fd # find
-
       # build tools
       gnumake
 
@@ -31,17 +21,22 @@
       # AI coding tools
       claudePackage
       codexPackage
-
-      # editor
+    ] ++ lib.optional stdenv.hostPlatform.isLinux bubblewrap
+    ++ [
+      # Neovim and LazyVim
       neovim
+      git
+      curl
       tree-sitter
       gcc
-      curl
+      ripgrep
+      fd
       fzf
       lazygit
       shfmt
       stylua
     ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+      # clipboard providers for Neovim
       wl-clipboard
       xclip
     ];

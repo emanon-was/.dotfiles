@@ -1,7 +1,8 @@
 # interactive bash/zsh で共有する alias。
 
 # 日常操作向けの短縮 alias。
-alias -- codex='codex --no-daemon'
+alias -- claude='nix build "$HOME/.claude/env" -o "${XDG_STATE_HOME:-$HOME/.local/state}/claude-env"; PATH="${XDG_STATE_HOME:-$HOME/.local/state}/claude-env/bin:$PATH" claude'
+alias -- codex='nix build "${CODEX_HOME:-$HOME/.codex}/env" -o "${XDG_STATE_HOME:-$HOME/.local/state}/codex-env"; PATH="${XDG_STATE_HOME:-$HOME/.local/state}/codex-env/bin:$PATH" codex --no-daemon'
 alias -- df='df -h'
 alias -- du='du -h'
 alias -- egrep='grep -E --color=auto'

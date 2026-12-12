@@ -10,6 +10,7 @@
 ## セットアップ
 
 - 必要なコマンドは Git、Make、flakes を使える Nix です。
+- direnv や GNU Screen を使う場合は、環境側で用意します。
 - `home-manager` コマンドを事前に導入する必要はありません。
 - Nix の依存関係：
   - 通常のパッケージは、ルートの `flake.nix` に宣言した `nixos-unstable` input から導入します。`home.packages` では `with nixos-unstable;` により接頭辞を省略します。
@@ -17,6 +18,7 @@
   - Home Manager は同じ Nixpkgs を共有します。
   - Claude Code は、`nix/claude/` で Anthropic 公式の npm 配布物から導入します。
   - Codex は、このリポジトリの `nix/codex/` で定義したパッケージを導入します。OpenAI 公式の npm 配布物に含まれるビルド済みの実行ファイルを使います。
+  - Linux では `bubblewrap` を導入し、Codex のサンドボックスが使う `bwrap` を PATH に追加します。
   - システムやユーザーの channel に依存しません。
 - 実行ユーザー：
   - Home Manager は実行ユーザーの `USER` と `HOME` を使います。
@@ -154,7 +156,9 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
 - 単体で動作を確認するには、`nix run --impure .#claude -- --version` を実行します。
 - Linux では `claude` の実行時に `bubblewrap` と `socat` が利用できます。
 - 自動更新は無効です。更新時は `make update-claude` で stable に合わせて `nix/claude/sources.json` のバージョンとハッシュを更新し、`make check` で検証してから `dotfiles flake switch` で適用します。
-- グローバル指示：`static/cp/.claude/CLAUDE.md` で管理します。Codex のグローバル指示（`~/.codex/AGENTS.md`）を読み込み、同じ指示で動きます。`CODEX_HOME` を変えている場合も `~/.codex/AGENTS.md` を読みます。
+- グローバル指示：`static/cp/.claude/CLAUDE.md` で管理します。Codex のグローバル指示（`~/.codex/AGENTS.md`）を読み込み、同じ指示で動きます。Claude Code 固有の指示（共通 flake `~/.claude/env/flake.nix`、`CLAUDE.md` の作成）だけを追記しています。
+- 共通の Nix 開発環境：`static/cp/.claude/env/flake.nix` は、ツールを宣言しない空の雛形をコピー元として管理します。実際の作業ツールは `~/.claude/env/flake.nix` に追加します。
+- `claude` の alias は起動時に共通 flake を `${XDG_STATE_HOME:-$HOME/.local/state}/claude-env` へビルドし、その `bin` を PATH に追加して起動します。ツールを追加したら同じリンクへビルドし直すと、起動中の Claude Code でも再起動せずに使えます。`CODEX_HOME` を変えている場合も `~/.codex/AGENTS.md` を読みます。
 
 ### Codex
 
@@ -164,7 +168,7 @@ Windows 側のターミナルで Nerd Fonts（NF）のアイコンを表示す�
 - 管理する設定：
   - グローバル指示：`static/cp/.codex/AGENTS.md` で管理します。
   - 端末マルチプレクサ（herdr、Zellij など）を操作する前に、その中で動いているかを確認し、ツールの Skill を読んで現在のワークスペース / タブ / ペインを確認します。ペインでのコマンド実行は、依頼したときだけ行います。
-  - 共通の Nix 開発環境の雛形：`static/cp/.codex/flake.nix` は、ツールを宣言しない空の dev shell をコピー元として管理します。実際の作業ツールは `$CODEX_HOME/flake.nix`（未設定なら `~/.codex/flake.nix`）に追加します。
+  - 共通の Nix 開発環境の雛形：`static/cp/.codex/env/flake.nix` は、ツールを宣言しない空の `packages.default` と dev shell をコピー元として管理します。実際の作業ツールは `$CODEX_HOME/env/flake.nix`（未設定なら `~/.codex/env/flake.nix`）に追加します。`codex` の alias は起動時に共通 flake を `${XDG_STATE_HOME:-$HOME/.local/state}/codex-env` へビルドし、その `bin` を PATH に追加して `codex --no-daemon` を起動します。ツールを追加したら同じリンクへビルドし直すと、再起動せずに使えます（sandbox 内では Nix daemon に接続できないため、sandbox 外で実行します）。認証情報などが Nix ストアへコピーされないよう、`$CODEX_HOME` 直下には flake を置きません。
   - プロジェクト自体に必要なツールはプロジェクトの flake、AI の作業用ツールは Codex 共通の flake に宣言します。両方で必要なツールは双方に宣言できます。
   - Skill：Codex 用は `static/cp/.agents/skills/`、Claude Code 用は `static/cp/.claude/skills/` で管理します。Codex は symlink の Skill を読まないため、通常の file としてコピーで配置します。
   - herdr の Skill は公式のもの（`herdr --skill`）を使います。herdr を更新したら `make update-skills` で書き出し直します。Zellij の Skill を編集したときも、`make update-skills` で Claude Code 用を揃えます。

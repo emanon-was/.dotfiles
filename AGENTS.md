@@ -19,7 +19,7 @@
 - `nix/dotfiles/`、`nix/dotfiles-ln/`、`nix/dotfiles-cp/`、`static/ln/.local/bin/` の間に相互依存を作らない。共有が必要な場合は、どの aggregate 層に置くべきかを先に確認する。
 - root `default.nix` は `generated/` 成果物の生成に集中させ、個別 command package の内部構造へ直接依存させない。
 - `static/` は `$HOME` に置くファイルの source tree とし、command package や completion の生成元を置かない。
-- `static/cp/.codex/flake.nix` はコピー元の雛形として、基本的にツール宣言を追加しない。AI の作業ツールは実際の `$CODEX_HOME/flake.nix`（未設定なら `~/.codex/flake.nix`）に追加する。
+- `static/cp/.codex/env/flake.nix` はコピー元の雛形として、基本的にツール宣言を追加しない。AI の作業ツールは実際の `$CODEX_HOME/env/flake.nix`（未設定なら `~/.codex/env/flake.nix`）に追加する。`static/cp/.claude/env/flake.nix` も同様に雛形とし、Claude Code の作業ツールは実際の `~/.claude/env/flake.nix` に追加する。
 
 ## 生成物と Home Manager の配置
 
